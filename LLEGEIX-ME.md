@@ -36,9 +36,9 @@ Mentre `CLIENT_ID` estigui buit, la web funciona en **mode de prova**: entrada i
 Necessites una adreça `https://` en un domini teu, perquè Google demana verificar el domini de la web i de la política de privadesa.
 
 - Opció recomanada: **GitHub Pages**. Crea un repositori (per exemple `verificador`), puja-hi tots els fitxers i la carpeta `llicencies`, i activa Pages a *Settings → Pages*.
-- Si `fitxerpi.cat` és teu, posa-hi un subdomini (per exemple `ai.fitxerpi.cat`): a *Settings → Pages → Custom domain* i un registre `CNAME` al teu proveïdor de DNS cap a `raulcasadog.github.io`.
+- Si `fitxerpi.cat` és teu, posa-hi un subdomini (per exemple `llibres.fitxerpi.cat`): a *Settings → Pages → Custom domain* i un registre `CNAME` al teu proveïdor de DNS cap a `raulcasadog.github.io`.
 
-Apunta l'adreça final (a partir d'ara, **LA_TEVA_WEB**, per exemple `https://ai.fitxerpi.cat`).
+Apunta l'adreça final (a partir d'ara, **LA_TEVA_WEB**, per exemple `https://llibres.fitxerpi.cat`).
 
 ### 2. Crea el projecte de Google Cloud
 
@@ -110,7 +110,7 @@ Abans de fer-ho, **canvia també `privacitat.html`**, que ara diu que la web no 
 ## Seguretat
 
 - **Verificació en dos passos** al compte de GitHub i al de Google. Qui entrés al teu GitHub podria canviar la web per a tothom.
-- **Adreça pròpia** (per exemple `ai.fitxerpi.cat`), perquè la web no comparteixi espai amb altres webs teves a `raulcasadog.github.io`. [Verifica el domini a GitHub](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages) i marca *Enforce HTTPS*. Si un dia tanques la web, esborra també el registre `CNAME`.
+- **Adreça pròpia** (per exemple `llibres.fitxerpi.cat`), perquè la web no comparteixi espai amb altres webs teves a `raulcasadog.github.io`. [Verifica el domini a GitHub](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages) i marca *Enforce HTTPS*. Si un dia tanques la web, esborra també el registre `CNAME`.
 - **Llista de llocs permesos:** a dalt d'`index.html` hi ha els únics llocs amb què la web pot connectar. Si un dia hi afegeixes un servei nou, s'hi ha d'afegir; si no, el navegador el bloquejarà.
 - `CLIENT_ID`, `API_KEY` i `APP_ID` són visibles per a tothom i és normal. El que protegeix la clau són les restriccions del pas 5. No posis mai a GitHub cap «secret de client».
 
