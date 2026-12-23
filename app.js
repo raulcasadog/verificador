@@ -481,57 +481,117 @@ var tm;$('q').addEventListener('input',function(){clearTimeout(tm);if($('q').val
 $('clr').addEventListener('click',function(){$('q').value='';search();$('q').focus()});
 
 /* ---------- Escàner ---------- */
-var scanDlg=$('scanDlg'), video=$('cam'), stream=null, timer=null, zx=null;
-var FORMATS=['ean_13','ean_8','upc_a'];
+var scanDlg=$('scanDlg'), video=$('cam'), stream=null, timer=null, scanId=0, zxr=null, zxHints=null, bd=null;
+var scanCv=document.createElement('canvas');
+var MSG_APUNTA='Apunta al codi de barres del llibre.', MSG_LLUNY='Allunya una mica el mòbil fins que les barres es vegin nítides.';
 function validIsbn(c){return /^(97[89]\d{10}|\d{9}[\dX])$/.test(c)}
 function found(code){stopCam();closeD(scanDlg);$('q').value=code;search()}
 function stopCam(){
-  clearInterval(timer);timer=null;
-  if(zx){try{zx.reset()}catch(e){}zx=null}
+  scanId++;clearTimeout(timer);timer=null;
   if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+  video.srcObject=null;
 }
-function zxReader(){
-  if(!window.ZXing)return null;
-  var hints=new Map();
-  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A]);
-  hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
-  return new ZXing.BrowserMultiFormatReader(hints);
+/* Lector del mateix navegador (Android). A l'iPhone no n'hi ha. */
+function native(src){
+  if(!('BarcodeDetector' in window))return Promise.resolve(null);
+  try{
+    bd=bd||new BarcodeDetector({formats:['ean_13']});
+    return bd.detect(src).then(function(r){for(var i=0;i<r.length;i++)if(validIsbn(r[i].rawValue))return r[i].rawValue;return null}).catch(function(){return null});
+  }catch(e){return Promise.resolve(null)}
 }
+/* Retalla i redueix la imatge i la passa a grisos. Petita sempre: l'iPhone no pot treballar amb fotos massa grans. */
+function greyOf(src,sx,sy,sw,sh,max){
+  var k=Math.min(1,max/Math.max(sw,sh)),w=Math.round(sw*k),h=Math.round(sh*k),n=w*h;
+  scanCv.width=w;scanCv.height=h;
+  var x=scanCv.getContext('2d',{willReadFrequently:true});
+  x.drawImage(src,sx,sy,sw,sh,0,0,w,h);
+  var d=x.getImageData(0,0,w,h).data,g=new Uint8ClampedArray(n);
+  for(var i=0,j=0;i<n;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
+  return {g:g,w:w,h:h};
+}
+function turned(o){var r=new Uint8ClampedArray(o.w*o.h);for(var y=0;y<o.h;y++)for(var x=0;x<o.w;x++)r[x*o.h+o.h-1-y]=o.g[y*o.w+x];return {g:r,w:o.h,h:o.w}}
+function readSharp(o){
+  var Z=window.ZXing;if(!Z)return null;
+  if(!zxr){zxHints=new Map();zxHints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13]);zxHints.set(Z.DecodeHintType.TRY_HARDER,true);zxr=new Z.MultiFormatOneDReader(zxHints)}
+  try{var c=zxr.decode(new Z.BinaryBitmap(new Z.GlobalHistogramBinarizer(new Z.RGBLuminanceSource(o.g,o.w,o.h))),zxHints).getText();return validIsbn(c)?c:null}catch(e){return null}
+}
+function readGrey(o){return readSharp(o)||BORROS.decode(o.g,o.w,o.h)}
 function noCam(){stopCam();$('scanMsg').textContent='No puc obrir la càmera aquí. Fes una foto del codi de barres.'}
+/* Més resolució i, si el mòbil ho permet, zoom: així no cal acostar-se tant que la càmera desenfoqui. */
+function tuneCam(s){
+  var t=s.getVideoTracks()[0],c;
+  try{c=t.getCapabilities?t.getCapabilities():{}}catch(e){return}
+  if(c.focusMode&&c.focusMode.indexOf&&c.focusMode.indexOf('continuous')>=0)t.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(function(){});
+  if(c.zoom&&c.zoom.max>1)t.applyConstraints({advanced:[{zoom:Math.min(2,c.zoom.max)}]}).catch(function(){});
+}
+function scanLoop(id){
+  var last=null,n=0,t0=Date.now(),hinted=false;
+  function seen(c){if(id!==scanId||!c)return;if(c===last){found(c);return}last=c}   /* dues lectures iguals abans de donar-lo per bo */
+  function tick(){
+    if(id!==scanId)return;
+    if(video.readyState<2||!video.videoWidth){timer=setTimeout(tick,100);return}
+    native(video).then(function(c){
+      if(id!==scanId)return;
+      if(!c)try{
+        /* només el tros que es veu a la pantalla (4:3 centrat) */
+        var vw=video.videoWidth,vh=video.videoHeight,w=Math.min(vw,vh*4/3),h=w*3/4;
+        var o=greyOf(video,(vw-w)/2,(vh-h)/2,w,h,1080);
+        c=readGrey(n%3===2?turned(o):o);
+      }catch(e){}
+      n++;seen(c);
+      if(id!==scanId)return;
+      if(!hinted&&Date.now()-t0>5000){hinted=true;$('scanMsg').textContent=MSG_LLUNY}
+      timer=setTimeout(tick,40);
+    });
+  }
+  tick();
+}
 function startScan(){
-  $('scanMsg').textContent='Apunta al codi de barres del llibre.';
+  stopCam();
+  var id=scanId;
+  $('scanMsg').textContent=MSG_APUNTA;
   mood('think','Ensenya-me el codi de barres!');
   openD(scanDlg);
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){noCam();return}
-  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false}).then(function(s){
-    stream=s;video.srcObject=s;video.play();
-    if('BarcodeDetector' in window){
-      var bd=new BarcodeDetector({formats:FORMATS});
-      timer=setInterval(function(){
-        if(video.readyState<2)return;
-        bd.detect(video).then(function(r){var c=r[0]&&r[0].rawValue;if(c&&validIsbn(c))found(c)}).catch(function(){});
-      },250);
-    }else{
-      zx=zxReader();
-      if(!zx){noCam();return}
-      zx.decodeFromVideoElementContinuously(video,function(res){if(res){var c=res.getText();if(validIsbn(c))found(c)}});
-    }
-  }).catch(noCam);
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(s){
+    if(id!==scanId){s.getTracks().forEach(function(t){t.stop()});return}   /* ja s'ha tancat */
+    stream=s;video.srcObject=s;
+    var p=video.play();if(p&&p.catch)p.catch(function(){});
+    tuneCam(s);
+    scanLoop(id);
+  }).catch(function(){if(id===scanId)noCam()});
 }
 $('scan').addEventListener('click',startScan);
 $('scanClose').addEventListener('click',function(){stopCam();closeD(scanDlg)});
 scanDlg.addEventListener('close',stopCam);
 $('usePhoto').addEventListener('click',function(){$('photo').click()});
+/* Mira la foto sencera i, si cal, el centre ampliat, dreta i girada. */
+function readPhoto(img){
+  var W=img.naturalWidth,H=img.naturalHeight,tries=[[1,1600],[.6,1600],[1,2600]];
+  return native(img).then(function(c){
+    function step(i){
+      if(c||i>=tries.length)return c;
+      var f=tries[i][0],o=greyOf(img,W*(1-f)/2,H*(1-f)/2,W*f,H*f,tries[i][1]);
+      c=readGrey(o)||readGrey(turned(o));
+      return new Promise(function(r){setTimeout(r,0)}).then(function(){return step(i+1)});
+    }
+    return step(0);
+  });
+}
 $('photo').addEventListener('change',function(e){
   var f=e.target.files[0];if(!f)return;
-  var url=URL.createObjectURL(f);
+  var url=URL.createObjectURL(f),img=new Image();
   $('scanMsg').textContent='Llegint la foto…';
-  function done(c){URL.revokeObjectURL(url);e.target.value='';if(c&&validIsbn(c))found(c);else $('scanMsg').textContent='No he trobat cap ISBN a la foto. Prova-ho més a prop i amb llum.'}
-  function tryZx(){var r=zxReader();if(!r){done(null);return}r.decodeFromImageUrl(url).then(function(res){done(res.getText())}).catch(function(){done(null)})}
-  if('BarcodeDetector' in window){
-    createImageBitmap(f).then(function(img){return new BarcodeDetector({formats:FORMATS}).detect(img)})
-      .then(function(r){var c=r[0]&&r[0].rawValue;if(c)done(c);else tryZx()}).catch(tryZx);
-  }else tryZx();
+  function done(c){
+    URL.revokeObjectURL(url);e.target.value='';
+    if(!scanDlg.open)return;
+    if(c){found(c);return}
+    $('scanMsg').textContent='No he trobat cap ISBN a la foto. Prova-ho una mica més lluny, amb llum i que les barres es vegin nítides.';
+    if(stream){var p=video.play();if(p&&p.catch)p.catch(function(){})}   /* l'iPhone atura la càmera en fer la foto */
+  }
+  img.onload=function(){setTimeout(function(){readPhoto(img).then(done).catch(function(){done(null)})},30)};
+  img.onerror=function(){done(null)};
+  img.src=url;
 });
 
 /* ---------- El compro ---------- */
