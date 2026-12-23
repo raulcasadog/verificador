@@ -3,6 +3,7 @@
 Fitxers (s'han de pujar **tots**, a la mateixa carpeta):
 
 - `index.html`: la pàgina · `app.js`: el funcionament · `config.js`: **l'únic que has d'omplir**, amb les dades de Google
+- `materies.js`: la llista curta de matèries (de la columna «Signatura», «Topogràfic» o «CDU»; si no n'hi ha, de la columna «Matèria»). Redactada per a aquesta web: no hi copieu taules oficials
 - `escaner.js`: el lector de codis de barres · `lector.js`: el segon lector, per a codis desenfocats · `lletra.woff2` i `lletra-ext.woff2`: la lletra
 - `privacitat.html`: privadesa i galetes · `llicencies/`: llicències de l'escàner i de la lletra
 

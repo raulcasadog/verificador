@@ -188,8 +188,12 @@ function ingest(json,fromLocal){
     var sh=d.sheets[r[0]], dd=digits(r[3]);
     var ex=sh.ex.map(function(h,j){return [h,r[4][j]]}).filter(function(e){return e[1]!==''&&e[1]!=null});
     return {t:r[1],a:r[2],i:String(r[3]).replace(/^ISBN\s*-?\s*/i,''),y:r[7]||'',e:r[8]||'',d:dd.length>=10?isbn13(dd):dd,s:sh.n,k:sh.k,ex:ex,qui:r[5]||'',
-      h:norm(r[1]+' '+r[2]+' '+r[3]+' '+(r[6]||'')+' '+sh.n)};
+      h:norm(r[1]+' '+r[2]+' '+r[3]+' '+(r[6]||'')+' '+sh.n),m:MATERIES.de(r[9],r[10]),sg:!!r[9]};
   });
+  /* El mateix ISBN pot sortir amb signatura en una pestanya i sense en una altra: la matèria de la signatura és més precisa */
+  var perIsbn={};
+  books.forEach(function(b){if(b.m&&b.d.length>=10&&(b.sg||!perIsbn[b.d]))perIsbn[b.d]=b.m});
+  books.forEach(function(b){if(!b.sg&&perIsbn[b.d])b.m=perIsbn[b.d];b.mw=b.m?' '+norm(b.m.w)+' ':''});
   setStatus(fromLocal?'actualitzant…':'');
   if(!$('q').value.trim())mood('','Hola! Soc l\'Ai. Quin llibre busquem?');
   else{var p=picked;search();if(p)confirmBook(p)}
@@ -213,7 +217,7 @@ function build(title,names,grids){
     var head=v[h].map(function(c){return String(c==null?'':c).trim()}), nh=head.map(norm);
     var find=function(re){for(var i=0;i<nh.length;i++)if(re.test(nh[i]))return i;return -1};
     var cT=find(/^titol/), cA=find(/^autor/), cI=find(/isbn/), cQ=find(/^qui/);
-    var cY=find(/^any/), cP=find(/^publicacio/), cE=find(/^(editorial|editornom)/);
+    var cY=find(/^any/), cP=find(/^publicacio/), cE=find(/^(editorial|editornom)/), cS=find(/^(signatura|topografic|cdu)/), cM=find(/^materi/);
     var cEx=[];nh.forEach(function(x,i){if(/^(unitats|exemplars)/.test(x))cEx.push(i)});
     var idx=sheets.length;
     sheets.push({n:name,k:kind(name),ex:cEx.map(function(i){return head[i]})});
@@ -223,10 +227,10 @@ function build(title,names,grids){
       var t=cell(row,cT), isbn=cell(row,cI);
       if(!t&&!isbn)continue;
       rows.push([idx,t,cell(row,cA),isbn,cEx.map(function(i){return cell(row,i)}),cell(row,cQ),
-        row.filter(function(c,i){c=String(c==null?'':c).trim();return i!==cT&&i!==cA&&i!==cI&&c!==''&&!/^https?:/i.test(c)})
+        row.filter(function(c,i){c=String(c==null?'':c).trim();return i!==cT&&i!==cA&&i!==cI&&i!==cM&&c!==''&&!/^https?:/i.test(c)})
            .map(function(c){return String(c).trim()}).join(' ').slice(0,250),
         year(cell(row,cY))||year(cell(row,cP)),
-        cell(row,cE).replace(/[,.;:]+$/,'')]);
+        cell(row,cE).replace(/[,.;:]+$/,''),cell(row,cS),cell(row,cM)]);
     }
   });
   return {at:new Date().toISOString(),name:title,tabs:names,sheets:sheets,rows:rows};
@@ -452,7 +456,7 @@ function rows(list,tap){
     var ex=exText(h);
     var meta=[h.e,h.y,h.i?'ISBN '+h.i:''].filter(Boolean).join(' · ');
     var t=esc(h.t||'(sense títol)');
-    return '<li><div class="l"><div class="t">'+(tap?'<button type="button" class="pick" data-i="'+i+'">'+t+'</button>':t)+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+'</div>'+
+    return '<li><div class="l"><div class="t">'+(tap?'<button type="button" class="pick" data-i="'+i+'">'+t+'</button>':t)+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+(h.m?'<div class="m mat">'+esc(h.m.t)+'</div>':'')+'</div>'+
       '<div class="r"><b>'+esc(where)+'</b>'+(ex?'<br>'+esc(ex):'')+(h.qui?'<br>'+esc(h.qui):'')+'<br><a href="'+esc(aladi(h))+'" target="_blank" rel="noopener">Aladí ↗</a></div></li>';
   }).join('')+'</ul>';
 }
@@ -476,9 +480,20 @@ function search(){
   if(!raw||!books.length){out.innerHTML='';mood('',books.length?'Hola! Soc l\'Ai. Quin llibre busquem?':'');return}
   var d=digits(raw);
   var asIsbn=d.length>=10&&/^[\d\s\-xX]+$/.test(raw.replace(/^isbn:?\s*/i,''));
-  var hits;
+  var hits, nomesMat=false;
   if(asIsbn){var q=isbn13(d);hits=books.filter(function(b){return b.d===q})}
-  else{var toks=norm(raw).split(' ').filter(Boolean);hits=books.filter(function(b){return toks.every(function(t){return b.h.indexOf(t)>=0})})}
+  else{var toks=norm(raw).split(' ').filter(Boolean);
+    /* Primer els que coincideixen pel títol, l'autor…; després els que hi surten per la matèria */
+    var perMat=[];
+    hits=books.filter(function(b){
+      if(toks.every(function(t){return b.h.indexOf(t)>=0}))return true;
+      if(b.mw&&MATERIES.surt(toks,b.h,b.mw))perMat.push(b);
+      return false;
+    });
+    nomesMat=!hits.length&&perMat.length>0;
+    /* Dins de la matèria, primer les que surten de la signatura, que són més precises */
+    hits=hits.concat(perMat.sort(function(a,b){return b.sg-a.sg}));
+  }
   lastRaw=raw;lastIsbn=asIsbn;
   if(!hits.length){
     mood('no','Ai, aquest no el tinc!');
@@ -487,8 +502,8 @@ function search(){
   }
   shown=hits.slice(0,100);
   if(asIsbn){out.innerHTML=bought(hits)+rows(shown);return}
-  mood('many',hits.length===1?'N\'he trobat un! És aquest?':'N\'he trobat '+hits.length+'. Mira si és algun d\'aquests.');
-  out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>'+(hits.length===1?'1 coincidència':hits.length+' coincidències')+'</span><p>'+(hits.length===1?'Toca\'l si és el que busques.':'Toca el que busques per confirmar-lo.')+'</p></div>'+
+  mood('many',nomesMat?'D\'aquesta matèria en tinc '+hits.length+'.':hits.length===1?'N\'he trobat un! És aquest?':'N\'he trobat '+hits.length+'. Mira si és algun d\'aquests.');
+  out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>'+(hits.length===1?'1 coincidència':hits.length+' coincidències')+'</span><p>'+(nomesMat?'Cap coincideix pel títol ni per l\'autor: són llibres d\'aquesta matèria.':hits.length===1?'Toca\'l si és el que busques.':'Toca el que busques per confirmar-lo.')+'</p></div>'+
     rows(shown,true)+(hits.length>shown.length?'<p class="more">Es mostren els primers '+shown.length+'. Afina la cerca.</p>':'');
 }
 out.addEventListener('click',function(e){
@@ -695,12 +710,12 @@ function demoSheets(){
      ['Tot el que hem perdut','Barceló, Marta','Novel·la','9788466431125','','1'],
      ['Les veus del Pamano','Cabré, Jaume','Novel·la','9788497872010','1','1'],
      ['Una pàtria','Neus Canyelles','Poesia','9788415954439','1','']],
-    [['Unitats','Autor','Títol','ISBN','Editorial','Any publicació'],
-     ['2','Gabriel García Márquez','Cien años de soledad','9788439738305','Random House','2023'],
-     ['1','Maria Barbal','Pedra de tartera','9788475965673','Edicions de 1984','2019'],
-     ['1','Joan Sales','Incerta glòria','9788497870443','Club Editor','2012'],
-     ['3','Najat El Hachmi','El lunes nos querrán','9788423358373','Destino','2021'],
-     ['1','Montserrat Roig','El temps de les cireres','9788418033575','Edicions 62','2021']],
+    [['Unitats','Signatura','Autor','Títol','ISBN','Editorial','Any publicació'],
+     ['2','N Gar','Gabriel García Márquez','Cien años de soledad','9788439738305','Random House','2023'],
+     ['1','N Bar','Maria Barbal','Pedra de tartera','9788475965673','Edicions de 1984','2019'],
+     ['1','N Sal','Joan Sales','Incerta glòria','9788497870443','Club Editor','2012'],
+     ['3','N Elh','Najat El Hachmi','El lunes nos querrán','9788423358373','Destino','2021'],
+     ['1','N Roi','Montserrat Roig','El temps de les cireres','9788418033575','Edicions 62','2021']],
     [['Compres puntuals'],['Títol','Autor','ISBN'],
      ['Solitud','Víctor Català','9788418033322'],
      ['La mort i la primavera','Mercè Rodoreda','9788475883137']],
