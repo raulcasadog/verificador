@@ -8,7 +8,7 @@ var MATERIES=(function(){
   '2=Religió\n22=Bíblia|religió\n23=Cristianisme|religió\n24=Cristianisme|religió\n25=Cristianisme|religió\n26=Església cristiana|religió cristianisme\n27=Història de l\'Església|religió cristianisme\n28=Cristianisme|religió\n29=Religions i mitologia|mites\n292=Mitologia grega i romana|religió mites clàssica\n294=Budisme i religions de l\'Índia|hinduisme religió\n296=Judaisme|religió jueus\n297=Islam|religió musulmans\n'+
   '3=Ciències socials\n30=Sociologia|societat\n30.055.2=Dones i feminisme|gènere sociologia\n308=Societat i països|sociologia\n31=Estadística i població|demografia\n32=Política\n325=Migracions|immigració política\n327=Política internacional\n33=Economia\n331=Treball|laboral economia\n333=Habitatge i propietat|economia\n34=Dret|lleis\n343=Dret penal i crims|criminologia lleis\n35=Administració pública|oposicions\n355=Exèrcit i guerra|militar\n36=Serveis socials|treball social\n368=Assegurances i pensions\n37=Educació|ensenyament escola pedagogia\n38=Comerç i transports\n389=Pesos i mesures\n39=Costums i tradicions|antropologia\n391=Moda i vestits|indumentària\n398=Cultura popular|folklore llegendes rondalles tradicions\n'+
   '4=Llengua|lingüística idiomes\n5=Ciències\n51=Matemàtiques\n52=Astronomia|espai univers\n53=Física\n54=Química\n55=Geologia i clima|terra meteorologia\n56=Fòssils i dinosaures|paleontologia\n57=Natura i biologia|naturalesa\n570=Ecologia i medi ambient|natura\n572=Evolució humana|antropologia origen\n575=Genètica|biologia\n58=Plantes|botànica natura\n59=Animals|zoologia natura\n'+
-  '6=Tècnica\n608=Invents\n61=Medicina i salut\n611=Cos humà|anatomia medicina\n612=Cos humà|fisiologia medicina\n613=Vida sana|salut nutrició exercici\n615=Medicaments i teràpies|farmàcia salut\n616=Malalties|medicina salut\n616.89=Salut mental|psiquiatria psicologia medicina\n618=Embaràs i ginecologia|part salut dona\n62=Enginyeria|tecnologia\n620=Energia i materials|enginyeria\n629=Vehicles i espai|cotxes avions naus enginyeria\n63=Agricultura i jardineria|hort animals domèstics\n64=Casa i llar\n641=Cuina|gastronomia receptes cocina menjar\n642=Cuina|taula gastronomia\n646=Bellesa i cura personal|imatge\n65=Empresa|negocis\n655=Edició i llibreries|llibres impremta\n656=Transports\n657=Comptabilitat|empresa\n659=Publicitat|màrqueting empresa\n66=Indústria i aliments\n663=Vi, cafè i begudes|cervesa vins\n666=Ceràmica i vidre\n67=Indústria i manufactures\n68=Oficis i manualitats\n681=Aparells de precisió\n681.3=Informàtica|ordinadors programació internet\n687=Costura i roba|cosir\n69=Construcció\n'+
+  '6=Tècnica\n608=Invents\n61=Medicina i salut\n611=Cos humà|anatomia medicina\n612=Cos humà|fisiologia medicina\n613=Vida sana|salut nutrició exercici\n615=Medicaments i teràpies|farmàcia salut\n616=Malalties|medicina salut\n616.89=Salut mental|psiquiatria psicologia medicina\n618=Embaràs i ginecologia|part salut dona\n62=Enginyeria|tecnologia\n620=Energia i materials|enginyeria\n629=Vehicles i espai|cotxes avions naus enginyeria\n63=Agricultura i jardineria|hort animals domèstics\n64=Casa i llar\n641=Cuina|gastronomia receptes cocina menjar\n642=Àpats i parament de taula|cuina gastronomia\n646=Bellesa i cura personal|imatge\n65=Empresa|negocis\n655=Edició i llibreries|llibres impremta\n656=Transports\n657=Comptabilitat|empresa\n659=Publicitat|màrqueting empresa\n66=Indústria i aliments\n663=Vi, cafè i begudes|cervesa vins\n666=Ceràmica i vidre\n67=Indústria i manufactures\n68=Oficis i manualitats\n681=Aparells de precisió\n681.3=Informàtica|ordinadors programació internet\n687=Costura i roba|cosir\n69=Construcció\n'+
   '7=Art\n712=Jardins i parcs|paisatge\n72=Arquitectura|art edificis\n73=Escultura|art\n737=Monedes|numismàtica\n738=Ceràmica|art\n74=Dibuix i disseny|art\n741=Dibuix|art\n741.5=Sobre còmic i humor gràfic|dibuix\n745=Decoració i manualitats|artesania\n746=Labors i teixits|brodat ganxet mitja punt cosir\n75=Pintura|art pintors\n76=Gravat|art\n77=Fotografia|art fotos\n778.5=Cinema|pel·lícules cine\n78=Música\n78.085=Dansa i ball|música\n79=Lleure i espectacles\n791=Ràdio, televisió i espectacles|circ\n792=Teatre i dansa|espectacles\n793=Jocs i diversions|passatemps\n794=Jocs de taula|escacs\n796=Esports|esport muntanya excursions\n797=Esports|natació aigua\n'+
   '8=Literatura|crítica literària\n9=Història\n908=Història local\n91=Geografia i viatges\n912=Mapes i atles|geografia\n92=Biografies|vida memòries\n929=Genealogia i escuts|heràldica banderes').split('\n').forEach(function(l){var p=l.split('=');NUM[p[0]]=p[1].split('|')});
 
@@ -53,7 +53,37 @@ var MATERIES=(function(){
   /* Cerca: compara arrels perquè «biografia» trobi «Biografies», i no compta paraules com «llibres de» */
   var BUIDES=/^(llibres?|libros?|de|d|del|dels|sobre|i|la|el|les|els|l|a|per)$/;
   function arrel(t){return t.length>3?t.replace(/(es|os|s|a|o)$/,''):t}
+  /* «@ai psicologia» → quin número (o quines lletres) té la matèria. També al revés: «@ai 641» → Cuina */
+  function pla(t){return t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+  var LLISTA=null, COMBI=null;
+  function prepara(){
+    LLISTA=[];COMBI=[];
+    var posa=function(on,n,t,w){on.push({n:n,t:t,l:' '+pla(t)+' ',w:' '+pla(t+' '+(w||''))+' '})};
+    Object.keys(NUM).forEach(function(n){if(n!=='004')posa(LLISTA,n,NUM[n][0],NUM[n][1])});
+    Object.keys(LLENGUA).forEach(function(n){posa(LLISTA,n,'Llengua: '+LLENGUA[n],'idioma')});
+    Object.keys(LIT).forEach(function(n){
+      var l=LIT[n].split('/');
+      posa(LLISTA,n,'Literatura '+l[0]);
+      posa(COMBI,'P '+n,'Poesia '+l[0],'literatura poemes');posa(COMBI,'T '+n,'Teatre '+(l[1]||l[0]),'literatura');
+    });
+    posa(LLISTA,'91(026)','Guies de viatge','turisme viatges');
+    ['P','T','IP','IT','N','NE','NF','JN','I*','I**','I***','C','IC','DVD','IDVD','CD','LF','ILF'].forEach(function(n){var m=deSignatura(n);posa(LLISTA,n,m.t,m.w)});
+  }
+  function pregunta(q){
+    var m;
+    if(/\d|\*/.test(q))return (m=deSignatura(q.toUpperCase()))?[{n:q.toUpperCase(),t:m.t}]:[];
+    if(!LLISTA)prepara();
+    var toks=pla(q).split(' ').filter(function(t){return t&&!BUIDES.test(t)}).map(function(t){return ' '+arrel(t)+(t.length>3?'':' ')});
+    if(!toks.length)return [];
+    var tots=function(x){return function(e){return toks.every(function(t){return e[x].indexOf(t)>=0})}};
+    var punts=function(e){return (tots('l')(e)?0:100)+(e.l.indexOf(toks[0])===0?0:50)+Math.min(e.l.length,49)};
+    var r=LLISTA.filter(tots('w'));
+    if(!r.length)r=COMBI.filter(tots('w'));
+    var vist={};
+    return r.sort(function(a,b){return punts(a)-punts(b)}).filter(function(e){return vist[e.t]?false:(vist[e.t]=true)}).slice(0,8);
+  }
   return {
+    pregunta:pregunta,
     de:function(sig,text){return deSignatura(sig)||deText(text)},
     /* toks: paraules buscades; h: text del llibre (títol, autor…); mw: paraules de la matèria, amb espais als extrems */
     surt:function(toks,h,mw){

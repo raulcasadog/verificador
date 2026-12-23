@@ -473,10 +473,26 @@ function confirmBook(b){
     bought(hits,b.d.length>=10?'':' Aquesta fila no té ISBN: comprova que sigui la mateixa edició.')+rows(hits);
   return true;
 }
+/* «@ai psicologia»: l'Ai diu el número de la matèria */
+function askAi(q){
+  if(!q){out.innerHTML='';mood('','Digues-me una matèria i et diré el número. Per exemple: @ai cuina');return}
+  var r=MATERIES.pregunta(q);
+  if(!r.length){
+    mood('','Ai, aquesta matèria no la sé!');
+    out.innerHTML='<div class="verdict"><p>«'+esc(q)+'» no és a la meva llista, que només té matèries generals. Prova-ho amb una paraula més àmplia.</p></div>';
+    return;
+  }
+  var f=r[0];
+  mood('many',/^\d/.test(f.n)?'El '+f.n+' és «'+f.t+'».':'«'+f.t+'» porta «'+f.n+'» a la signatura.');
+  out.innerHTML='<ul class="res">'+r.map(function(e){
+    return '<li><div class="l"><div class="t">'+esc(e.t)+'</div><button type="button" class="link-btn" data-mat="'+esc(e.t)+'">Mira els llibres que tinc</button></div><div class="r"><b class="num">'+esc(e.n)+'</b></div></li>';
+  }).join('')+'</ul><p class="more">Són números generals. Els llibres infantils porten una «I» al davant.</p>';
+}
 function search(){
   picked=null;
   var raw=$('q').value.trim();
   $('clr').classList.toggle('show',!!raw);
+  if(raw.charAt(0)==='@'){askAi(raw.replace(/^@\s*(ai?(?![a-zà-ú]))?[\s:,]*/i,''));return}
   if(!raw||!books.length){out.innerHTML='';mood('',books.length?'Hola! Soc l\'Ai. Quin llibre busquem?':'');return}
   var d=digits(raw);
   var asIsbn=d.length>=10&&/^[\d\s\-xX]+$/.test(raw.replace(/^isbn:?\s*/i,''));
@@ -507,7 +523,8 @@ function search(){
     rows(shown,true)+(hits.length>shown.length?'<p class="more">Es mostren els primers '+shown.length+'. Afina la cerca.</p>':'');
 }
 out.addEventListener('click',function(e){
-  var p=e.target.closest('.pick');
+  var p=e.target.closest('.pick'), mt=e.target.closest('[data-mat]');
+  if(mt){$('q').value=mt.dataset.mat;search();scrollTo(0,0);return}
   if(p){
     var y=scrollY;
     if(confirmBook(shown[+p.dataset.i])){listY=y;scrollTo(0,0);out.querySelector('.back').focus({preventScroll:true})}
