@@ -8,7 +8,7 @@ var WEB_SHEET='COMPRES WEB', WEB_HEADER=['Data','ISBN','Títol','Autor/a','Exemp
 var SKIP=/^(llegenda|clau web)$/i, MIME='application/vnd.google-apps.spreadsheet';
 var $=function(id){return document.getElementById(id)};
 var st=$('st'), out=$('out');
-var books=[], busy=false, SHEET='', lastRaw='', lastIsbn=false, DATA=null;
+var books=[], busy=false, SHEET='', lastRaw='', lastIsbn=false, DATA=null, shown=[], picked=null, listY=0;
 var USER=null, FULL=null, TOK=null, TOKEXP=0, tc=null, pending=[];
 var LSU='ai-usuari', LSF='ai-full', LSK='verificador-qui';
 function lsData(){return 'ai-dades:'+SHEET}
@@ -192,7 +192,7 @@ function ingest(json,fromLocal){
   });
   setStatus(fromLocal?'actualitzant…':'');
   if(!$('q').value.trim())mood('','Hola! Soc l\'Ai. Quin llibre busquem?');
-  else search();
+  else{var p=picked;search();if(p)confirmBook(p)}
 }
 function kind(name){
   if(/^SAB/i.test(name))return 'SAB';
@@ -446,7 +446,31 @@ function aladi(h){
   if(h.d&&h.d.length>=10)return base+'i&searcharg='+encodeURIComponent(h.d);
   return base+'t&searcharg='+encodeURIComponent(h.t||'');
 }
+function rows(list,tap){
+  return '<ul class="res'+(tap?' tap':'')+'">'+list.map(function(h,i){
+    var where=h.k==='Altres'?h.s:h.k==='WEB'?'Web':h.k+' · '+h.s;
+    var ex=exText(h);
+    var meta=[h.e,h.y,h.i?'ISBN '+h.i:''].filter(Boolean).join(' · ');
+    var t=esc(h.t||'(sense títol)');
+    return '<li><div class="l"><div class="t">'+(tap?'<button type="button" class="pick" data-i="'+i+'">'+t+'</button>':t)+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+'</div>'+
+      '<div class="r"><b>'+esc(where)+'</b>'+(ex?'<br>'+esc(ex):'')+(h.qui?'<br>'+esc(h.qui):'')+'<br><a href="'+esc(aladi(h))+'" target="_blank" rel="noopener">Aladí ↗</a></div></li>';
+  }).join('')+'</ul>';
+}
+function bought(hits,extra){
+  mood('yes','Ja el tens! Surt a '+hits[0].s+(hits.length>1?' i '+(hits.length-1)+' lloc'+(hits.length>2?'s':'')+' més':'')+'.');
+  return '<div class="verdict"><span class="pill" style="--c:var(--ok)"><i></i>Ja està comprat</span><p>'+(hits.length===1?'Surt 1 vegada':'Surt '+hits.length+' vegades')+' al full.'+(extra||'')+'</p></div>';
+}
+/* Confirma un llibre triat de la llista: pel seu ISBN o, si la fila no en té, pel mateix títol i autor */
+function confirmBook(b){
+  var hits=books.filter(function(x){return x.d===b.d&&(b.d.length>=10||(norm(x.t)===norm(b.t)&&norm(x.a)===norm(b.a)))});
+  if(!hits.length)return false;
+  clearTimeout(tm);picked=b;
+  out.innerHTML='<button type="button" class="link-btn back">‹ Torna als resultats</button>'+
+    bought(hits,b.d.length>=10?'':' Aquesta fila no té ISBN: comprova que sigui la mateixa edició.')+rows(hits);
+  return true;
+}
 function search(){
+  picked=null;
   var raw=$('q').value.trim();
   $('clr').classList.toggle('show',!!raw);
   if(!raw||!books.length){out.innerHTML='';mood('',books.length?'Hola! Soc l\'Ai. Quin llibre busquem?':'');return}
@@ -461,21 +485,22 @@ function search(){
     out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--no)"><i></i>No consta</span><p>Cap llibre coincideix amb «'+esc(raw)+'».</p><div class="acts2"><a href="'+esc(aladi(asIsbn?{d:isbn13(d)}:{t:raw}))+'" target="_blank" rel="noopener">Busca\'l a l\'Aladí ↗</a>'+(WRITE?'<button type="button" class="buy" data-new="1">El compro</button>':'')+'</div></div>';
     return;
   }
-  var shown=hits.slice(0,100);
-  if(asIsbn)mood('yes','Ja el tens! Surt a '+hits[0].s+(hits.length>1?' i '+(hits.length-1)+' lloc'+(hits.length>2?'s':'')+' més':'')+'.');
-  else if(hits.length===1)mood('yes','Mira, n\'he trobat un!');
-  else mood('many','N\'he trobat '+hits.length+'. Mira si és algun d\'aquests.');
-  var v=asIsbn
-    ?'<div class="verdict"><span class="pill" style="--c:var(--ok)"><i></i>Ja està comprat</span><p>'+(hits.length===1?'Surt 1 vegada':'Surt '+hits.length+' vegades')+' al full.</p></div>'
-    :'<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>'+(hits.length===1?'1 coincidència':hits.length+' coincidències')+'</span><p>Per anar segur, cerca per ISBN.</p></div>';
-  out.innerHTML=v+'<ul class="res">'+shown.map(function(h){
-    var where=h.k==='Altres'?h.s:h.k==='WEB'?'Web':h.k+' · '+h.s;
-    var ex=exText(h);
-    var meta=[h.e,h.y,h.i?'ISBN '+h.i:''].filter(Boolean).join(' · ');
-    return '<li><div class="l"><div class="t">'+esc(h.t||'(sense títol)')+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+'</div>'+
-      '<div class="r"><b>'+esc(where)+'</b>'+(ex?'<br>'+esc(ex):'')+(h.qui?'<br>'+esc(h.qui):'')+'<br><a href="'+esc(aladi(h))+'" target="_blank" rel="noopener">Aladí ↗</a></div></li>';
-  }).join('')+'</ul>'+(hits.length>shown.length?'<p class="more">Es mostren els primers '+shown.length+'. Afina la cerca.</p>':'');
+  shown=hits.slice(0,100);
+  if(asIsbn){out.innerHTML=bought(hits)+rows(shown);return}
+  mood('many',hits.length===1?'N\'he trobat un! És aquest?':'N\'he trobat '+hits.length+'. Mira si és algun d\'aquests.');
+  out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>'+(hits.length===1?'1 coincidència':hits.length+' coincidències')+'</span><p>'+(hits.length===1?'Toca\'l si és el que busques.':'Toca el que busques per confirmar-lo.')+'</p></div>'+
+    rows(shown,true)+(hits.length>shown.length?'<p class="more">Es mostren els primers '+shown.length+'. Afina la cerca.</p>':'');
 }
+out.addEventListener('click',function(e){
+  var p=e.target.closest('.pick');
+  if(p){
+    var y=scrollY;
+    if(confirmBook(shown[+p.dataset.i])){listY=y;scrollTo(0,0);out.querySelector('.back').focus({preventScroll:true})}
+  }else if(e.target.closest('.back')){
+    var i=shown.indexOf(picked);search();scrollTo(0,listY);
+    var el=out.querySelector('.pick[data-i="'+i+'"]');if(el)el.focus({preventScroll:true});
+  }
+});
 $('f').addEventListener('submit',function(e){e.preventDefault();search();$('q').blur()});
 var tm;$('q').addEventListener('input',function(){clearTimeout(tm);if($('q').value.trim())mood('think','A veure…');tm=setTimeout(search,350)});
 $('clr').addEventListener('click',function(){$('q').value='';search();$('q').focus()});
