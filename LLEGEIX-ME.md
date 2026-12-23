@@ -3,7 +3,7 @@
 Fitxers (s'han de pujar **tots**, a la mateixa carpeta):
 
 - `index.html`: la pàgina · `app.js`: el funcionament · `config.js`: **l'únic que has d'omplir**, amb les dades de Google
-- `escaner.js`: el lector de codis de barres · `lletra.woff2` i `lletra-ext.woff2`: la lletra
+- `escaner.js`: el lector de codis de barres · `lector.js`: el segon lector, per a codis desenfocats · `lletra.woff2` i `lletra-ext.woff2`: la lletra
 - `privacitat.html`: privadesa i galetes · `llicencies/`: llicències de l'escàner i de la lletra
 
 No hi ha servidor ni Apps Script: és una web estàtica que parla directament amb Google des del navegador de cada persona.
