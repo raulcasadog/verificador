@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<!-- Llista de llocs permesos: el navegador bloqueja qualsevol altra connexió. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client https://apis.google.com; connect-src https://sheets.googleapis.com https://www.googleapis.com https://content.googleapis.com https://accounts.google.com/gsi/; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com https://content.googleapis.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://*.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' blob:; form-action 'self'; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ai, saps si he comprat aquest llibre?</title>
+<meta name="claude:search" content="Verificador de compres de llibres amb una mascota blava, l'Ai. Entres amb Google, tries el teu full de càlcul de compres i cerques per ISBN, títol o autor, o escaneges el codi de barres per saber si ja tens el llibre.">
+<meta name="description" content="Entra amb Google, tria el teu full de compres i sabràs en un segon si ja tens un llibre: cerca per ISBN, títol o autor, o escaneja el codi de barres.">
+<meta name="color-scheme" content="light dark">
+<style>
+@font-face{font-family:'Open Sans';font-style:normal;font-display:swap;font-weight:300 800;src:url(lletra-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Open Sans';font-style:normal;font-display:swap;font-weight:300 800;src:url(lletra.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{--bg:#F5F5F7;--surface:#fff;--surface-2:#F5F5F7;--ink:#1D1D1F;--ink-soft:#6E6E73;--ink-faint:#86868B;--sep:rgba(0,0,0,.08);
+--accent:#0071E3;--ok:#248A3D;--no:#D70015;--shadow:0 2px 6px rgba(0,0,0,.04),0 12px 32px rgba(0,0,0,.06);
+--font:'Open Sans',-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--surface:#1C1C1E;--surface-2:#2C2C2E;--ink:#F5F5F7;--ink-soft:#A1A1A6;--ink-faint:#8E8E93;--sep:rgba(255,255,255,.1);--accent:#2997FF;--ok:#30D158;--no:#FF453A;--shadow:none}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:17px;line-height:1.47;letter-spacing:-.005em;-webkit-font-smoothing:antialiased;padding:56px 20px 64px;overflow-x:clip}
+.wrap{max-width:720px;margin:0 auto}
+header{margin-bottom:32px;text-align:center}
+.eyebrow{font-size:14px;font-weight:600;color:var(--ink-soft);margin-bottom:10px}
+h1{font-size:clamp(34px,7.5vw,56px);text-wrap:balance;font-weight:700;line-height:1.05;letter-spacing:-.03em;margin:0 0 14px}
+h1 em{font-style:normal;color:var(--accent)}
+.sub{font-size:19px;line-height:1.42;color:var(--ink-soft);max-width:30em;margin:0 auto;text-wrap:balance}
+[hidden]{display:none!important}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
+
+.ai{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 auto 14px;min-height:118px;position:relative;z-index:20;transition:transform .32s cubic-bezier(.3,1.4,.5,1)}
+.ai.home{transition-duration:.6s}
+.ai svg{width:104px;height:118px;flex:none;overflow:visible}
+.ai .body{transform-origin:50% 90%;transform-box:view-box;animation:aiBob 3.2s ease-in-out infinite}
+@keyframes aiBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.ai .lid{transform-origin:center;transform-box:fill-box;animation:aiBlink 4.5s infinite}
+@keyframes aiBlink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.ai .pup{transition:transform .3s;transform-box:fill-box;transform-origin:center}
+.ai .happy,.ai .mO,.ai .mBig,.ai .mFlat{opacity:0;transition:opacity .2s}
+.ai .mSmile,.ai .open{transition:opacity .2s}
+.ai .bulb{fill:var(--accent);transition:fill .3s}
+.ai .glow{fill:var(--accent);opacity:.25;transform-origin:center;transform-box:fill-box}
+.bub{position:relative;background:var(--surface);color:var(--ink);border-radius:16px;padding:10px 14px;font-size:15px;font-weight:600;line-height:1.3;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep);max-width:240px;text-align:left;opacity:0;transform:translateY(4px) scale(.96);transition:opacity .25s,transform .25s}
+.bub::before{content:"";position:absolute;left:-6px;top:50%;width:12px;height:12px;background:var(--surface);transform:translateY(-50%) rotate(45deg);box-shadow:-1px 1px 0 var(--sep)}
+.bub.show{opacity:1;transform:none}
+/* pensant */
+.ai.think .pup{animation:aiLook 1.2s ease-in-out infinite}
+@keyframes aiLook{0%,100%{transform:translateX(-2.5px)}50%{transform:translateX(2.5px)}}
+.ai.think .mSmile{opacity:0}.ai.think .mFlat{opacity:1}
+.ai.think .glow{animation:aiPulse 1s ease-in-out infinite}
+@keyframes aiPulse{0%,100%{transform:scale(1);opacity:.25}50%{transform:scale(1.8);opacity:0}}
+/* trobat */
+.ai.yes .body{animation:aiJump .7s cubic-bezier(.3,1.6,.5,1) 1,aiBob 3.2s ease-in-out .7s infinite}
+@keyframes aiJump{0%{transform:translateY(0) scale(1,1)}25%{transform:translateY(2px) scale(1.06,.92)}55%{transform:translateY(-14px) scale(.96,1.05)}100%{transform:translateY(0) scale(1)}}
+.ai.yes .open{opacity:0}.ai.yes .happy{opacity:1}
+.ai.yes .mSmile{opacity:0}.ai.yes .mBig{opacity:1}
+.ai.yes .bulb,.ai.yes .glow{fill:var(--ok)}
+/* no trobat */
+.ai.no .body{animation:aiShake .6s ease-in-out 1,aiBob 3.2s ease-in-out .6s infinite}
+@keyframes aiShake{0%,100%{transform:rotate(0)}20%{transform:rotate(-7deg)}40%{transform:rotate(6deg)}60%{transform:rotate(-4deg)}80%{transform:rotate(2deg)}}
+.ai.no .mSmile{opacity:0}.ai.no .mO{opacity:1}
+.ai.no .pup{transform:scale(.82)}
+.ai.no .bulb,.ai.no .glow{fill:var(--no)}
+/* uns quants */
+.ai.many .pup{transform:translateY(-2px)}
+.ai.many .bulb,.ai.many .glow{fill:var(--accent)}
+.ai svg{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:28px}
+.ai svg:focus:not(:focus-visible){outline:none}
+.ai stop,.ai .feet,.ai .ant{transition:stop-color .35s,fill .35s,stroke .35s}
+.ai.tickle stop:first-child{stop-color:#FFA9CB}.ai.tickle stop:last-child{stop-color:#F06AA0}
+.ai.tickle .feet{fill:#F06AA0}.ai.tickle .ant{stroke:#F06AA0}
+.ai.tickle .bulb,.ai.tickle .glow{fill:#FF4F94}
+.ai.tickle .body{animation:aiTickle .9s ease-in-out 1,aiBob 3.2s ease-in-out .9s infinite}
+@keyframes aiTickle{0%,100%{transform:rotate(0) scale(1)}10%{transform:rotate(-9deg) scale(1.04,.96)}20%{transform:rotate(8deg) scale(.97,1.04)}30%{transform:rotate(-8deg) translateY(-3px)}40%{transform:rotate(7deg)}50%{transform:rotate(-6deg) translateY(-2px)}60%{transform:rotate(5deg)}70%{transform:rotate(-4deg)}80%{transform:rotate(3deg)}90%{transform:rotate(-1deg)}}
+.ai.tickle .open{opacity:0}.ai.tickle .happy{opacity:1}
+.ai.tickle .mSmile,.ai.tickle .mO,.ai.tickle .mFlat{opacity:0}.ai.tickle .mBig{opacity:1}
+.ai .brows,.ai .mAngry{opacity:0;transition:opacity .2s}
+.ai.angry stop:first-child{stop-color:#FF8A7A}.ai.angry stop:last-child{stop-color:#D93A3F}
+.ai.angry .feet{fill:#D93A3F}.ai.angry .ant{stroke:#D93A3F}
+.ai.angry .bulb,.ai.angry .glow{fill:#FF3B30}
+.ai.angry .brows,.ai.angry .mAngry{opacity:1}
+.ai.angry .mSmile,.ai.angry .mBig,.ai.angry .mO,.ai.angry .mFlat,.ai.angry .happy{opacity:0}.ai.angry .open{opacity:1}
+.ai.angry .pup{transform:translateY(2px) scale(.85)}
+.ai.angry .body{animation:aiStomp .5s ease-in-out 3}
+@keyframes aiStomp{0%,100%{transform:translateY(0) scale(1)}40%{transform:translateY(-6px) scale(.97,1.03)}70%{transform:translateY(1px) scale(1.05,.95)}}
+.ai.angry .glow{animation:aiPulse .5s ease-in-out infinite}
+.bub.angry{background:#FFF0EF;color:#B3261E}.bub.angry::before{background:#FFF0EF}
+@media(prefers-color-scheme:dark){.bub.angry{background:#3A1514;color:#FF8A80}.bub.angry::before{background:#3A1514}}
+.ai .winkEye{opacity:0;transition:opacity .15s}
+.ai .pup{transition:transform .3s,opacity .15s}
+.ai.wink .lid{animation:none}
+.ai.wink .lid .pup:nth-child(2){opacity:0}
+.ai.wink .winkEye{opacity:1}
+.ai.wink .body{animation:aiCoy .6s ease-out forwards}
+@keyframes aiCoy{0%{transform:rotate(0)}60%{transform:rotate(-9deg) translateY(-2px)}100%{transform:rotate(-6deg)}}
+.ai.wink .bulb,.ai.wink .glow{fill:#FF4F94}
+.ai.wink stop:first-child{stop-color:#FFA9CB}.ai.wink stop:last-child{stop-color:#F06AA0}
+.ai.wink .feet{fill:#F06AA0}.ai.wink .ant{stroke:#F06AA0}
+.ai .drop{opacity:0;transform-box:fill-box;transform-origin:center}
+.ai.wink .drop{animation:aiSweat 1.3s ease-in infinite}
+.ai.wink .drop:nth-of-type(2){animation-delay:.45s}.ai.wink .drop:nth-of-type(3){animation-delay:.85s}
+@keyframes aiSweat{0%{opacity:0;transform:translateY(-3px) scale(.6)}20%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(14px) scale(.9)}}
+.ai.wink .glow{animation:aiPulse 1.2s ease-in-out infinite}
+.ai svg{touch-action:none}
+.ai.dragging{transition:none;cursor:grabbing}
+.ai.dragging svg{cursor:grabbing}
+.ai .worry{opacity:0;transition:opacity .2s}
+.ai.dizzy stop:first-child{stop-color:#D7B4FF}.ai.dizzy stop:last-child{stop-color:#8B5CF6}
+.ai.dizzy .feet{fill:#8B5CF6}.ai.dizzy .ant{stroke:#8B5CF6}
+.ai.dizzy .bulb,.ai.dizzy .glow{fill:#A855F7}
+.ai.dizzy .open,.ai.dizzy .mSmile,.ai.dizzy .mO,.ai.dizzy .mFlat,.ai.dizzy .winkEye{opacity:0}.ai.dizzy .happy,.ai.dizzy .mBig{opacity:1}
+.ai.dizzy .body{animation:aiSwing 1.2s ease-in-out infinite;transform-origin:50% 8%}
+@keyframes aiSwing{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
+#fx span{position:absolute;line-height:1;will-change:transform,opacity}
+#fx .up{bottom:-60px;animation:fxUp var(--t) ease-out var(--d) forwards;opacity:0}
+#fx .down{top:-60px;animation:fxDown var(--t) cubic-bezier(.4,0,.8,1) var(--d) forwards;opacity:0}
+@keyframes fxUp{0%{opacity:0;transform:translate(0,0) scale(.6)}10%{opacity:1}100%{opacity:0;transform:translate(var(--x),-110vh) scale(1.1) rotate(var(--r))}}
+@keyframes fxDown{0%{opacity:0;transform:translate(0,0) rotate(0)}8%{opacity:1}90%{opacity:1}100%{opacity:0;transform:translate(var(--x),110vh) rotate(var(--r))}}
+@media(prefers-reduced-motion:reduce){.ai *{animation:none!important}}
+@media(max-width:480px){.ai svg{width:72px;height:82px}.bub{font-size:14px;max-width:190px}}
+.search-wrap{position:relative}
+#q{width:100%;font:inherit;font-size:19px;letter-spacing:-.02em;color:var(--ink);background:var(--surface);border:none;border-radius:14px;padding:18px 104px 18px 52px;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep);outline:none;-webkit-appearance:none;
+background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2386868B' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:20px;background-position:18px center}
+#q::placeholder{color:var(--ink-faint)}
+#q::-webkit-search-cancel-button{display:none}
+#q:focus{box-shadow:var(--shadow),0 0 0 4px color-mix(in srgb,var(--accent) 30%,transparent),inset 0 0 0 1px var(--accent)}
+.in-btns{position:absolute;top:50%;right:8px;transform:translateY(-50%);display:flex;align-items:center;gap:4px}
+#clr{display:none;width:24px;height:24px;border:none;border-radius:50%;background:var(--ink-faint);color:var(--surface);font-size:16px;font-weight:700;line-height:1;padding:0;align-items:center;justify-content:center}
+#clr.show{display:flex}
+#scan{width:44px;height:44px;border:none;border-radius:10px;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center}
+#scan:hover{background:var(--surface-2)}
+#scan svg{width:26px;height:26px}
+.count{font-size:13px;color:var(--ink-faint);margin-top:10px;text-align:center}
+.count .err{color:var(--no)}
+
+.verdict{margin-top:24px;background:var(--surface);border-radius:18px;box-shadow:var(--shadow);padding:22px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;font-size:15px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}
+.pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.verdict p{margin:0;color:var(--ink-soft);font-size:15px;flex:1 1 220px}
+.buy{border:none;border-radius:980px;background:var(--accent);color:#fff;font-size:15px;font-weight:600;padding:10px 20px;min-height:44px}
+.link-btn{border:none;background:none;color:var(--accent);font-size:15px;font-weight:600;padding:8px 0;min-height:44px}
+
+.res{list-style:none;margin:12px 0 0;padding:0;background:var(--surface);border-radius:12px;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep);overflow:hidden}
+.res li{display:flex;align-items:center;justify-content:space-between;gap:6px 16px;padding:13px 18px;border-bottom:1px solid var(--sep);flex-wrap:wrap}
+.res li:last-child{border-bottom:none}
+.res .l{flex:1 1 260px}
+.t{font-weight:600;line-height:1.3}
+.a{font-size:15px;color:var(--ink-soft)}
+.r{font-size:14px;color:var(--ink-soft);text-align:right;font-variant-numeric:tabular-nums}
+.r b{color:var(--ink);font-weight:600}
+.m{font-size:13px;color:var(--ink-faint);margin-top:2px;font-variant-numeric:tabular-nums}
+.r a,.verdict a{color:var(--accent);font-weight:600;text-decoration:none;white-space:nowrap}
+.r a:hover,.verdict a:hover{text-decoration:underline}
+.verdict .acts2{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.more{text-align:center;font-size:14px;color:var(--ink-faint);margin-top:10px}
+
+.card{background:var(--surface);border-radius:18px;box-shadow:var(--shadow);padding:28px}
+.card h2{margin:0 0 8px;font-size:26px;letter-spacing:-.02em;line-height:1.15}
+.card ol{margin:0 0 16px;padding-left:20px;color:var(--ink-soft)}
+.card code{font-family:inherit;background:var(--surface-2);border-radius:8px;padding:2px 8px;color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.card input,dialog input{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--surface-2);border:none;border-radius:10px;padding:12px 14px;min-height:46px;outline:none}
+.card input:focus,dialog input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1 1 200px}
+.row .buy{flex:0 0 auto}
+.err{color:var(--no);font-size:14px}
+
+footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--sep);font-size:12px;line-height:1.8;color:var(--ink-faint);text-align:center;overflow-wrap:anywhere}
+footer button{border:none;background:none;color:var(--accent);font-size:12px;padding:0}
+
+dialog{border:none;border-radius:18px;padding:0;width:min(480px,calc(100vw - 24px));background:var(--surface);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog form{display:grid;gap:12px;padding:24px}
+dialog h2{margin:0;font-size:22px;letter-spacing:-.02em}
+dialog label{display:grid;gap:4px;font-size:13px;color:var(--ink-soft);font-weight:600}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:10px}
+.acts{display:flex;gap:16px;justify-content:flex-end;align-items:center}
+#camBox{position:relative;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:4/3}
+#cam{width:100%;height:100%;object-fit:cover;display:block}
+#camBox::after{content:"";position:absolute;left:12%;right:12%;top:50%;height:2px;background:#FF453A;box-shadow:0 0 8px #FF453A}
+.hint{font-size:14px;color:var(--ink-soft);margin:0}
+.demo{position:relative;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:#fff;box-shadow:inset 0 0 0 1px var(--sep);container-type:inline-size;color:#1D1D1F;font-family:var(--font)}
+.dmi{position:absolute;inset:0;font-size:3.1cqw}
+.demo *{animation-duration:18s;animation-iteration-count:infinite;animation-timing-function:ease-in-out;animation-delay:var(--d);animation-fill-mode:backwards}
+.sc{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;animation-name:sc}
+.sc:nth-child(1){--d:0s}.sc:nth-child(2){--d:3.6s}.sc:nth-child(3){--d:7.2s}.sc:nth-child(4){--d:10.8s}.sc:nth-child(5){--d:14.4s}
+@keyframes sc{0%{opacity:0}1.5%,18.5%{opacity:1}20%,100%{opacity:0}}
+.bar{height:13%;flex:none;background:#F5F5F7;display:flex;align-items:center;gap:1.2em;padding:0 3%;border-bottom:1px solid #e5e5ea}
+.dots{display:flex;gap:.35em}.dots i{width:.6em;height:.6em;border-radius:50%;background:#d1d1d6}
+.url{flex:1;background:#fff;border-radius:2em;padding:.25em 1em;color:#6E6E73;font-size:.8em;white-space:nowrap;overflow:hidden;position:relative}
+.bd{flex:1;position:relative;overflow:hidden}
+.cap{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);background:rgba(29,29,31,.88);color:#fff;border-radius:2em;padding:.35em 1em;font-weight:600;font-size:.95em;white-space:nowrap;z-index:5}
+.cap b{color:#7cc0ff;margin-right:.4em}
+.cur{position:absolute;width:1.6em;height:1.6em;z-index:6;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+.box{position:absolute;background:#fff;border-radius:.5em;box-shadow:0 .3em 1.2em rgba(0,0,0,.18);padding:.4em 0;font-size:.85em}
+.box div{padding:.3em 1em;white-space:nowrap}
+.hl{animation-name:var(--hl)}
+.btnb{position:absolute;background:#0071E3;color:#fff;border-radius:2em;padding:.35em 1.1em;font-weight:600;font-size:.85em}
+.grid{position:absolute;inset:0;background-image:linear-gradient(#ececf0 1px,transparent 1px),linear-gradient(90deg,#ececf0 1px,transparent 1px);background-size:14% 12%}
+.fileic{display:inline-block;width:.9em;height:1.1em;border-radius:.15em;vertical-align:-.15em;margin-right:.4em}
+
+/* 1. Drive */
+.s1 .side{position:absolute;left:0;top:0;bottom:0;width:24%;background:#F5F5F7}
+.s1 .nou{position:absolute;left:5%;top:8%;background:#fff;border-radius:.6em;padding:.45em 1em;box-shadow:0 .1em .4em rgba(0,0,0,.15);font-weight:600;font-size:.9em}
+.s1 .menu{left:7%;top:23%;opacity:0;animation-name:s1m}
+@keyframes s1m{0%,5%{opacity:0}6%,11%{opacity:1}12%,100%{opacity:0}}
+.s1 .it{--hl:s1h}
+@keyframes s1h{0%,8.5%{background:transparent}9%,11%{background:#e8f0fe}12%,100%{background:transparent}}
+.s1 .file{position:absolute;left:30%;top:14%;opacity:0;animation-name:s1f;font-size:.95em}
+@keyframes s1f{0%,12%{opacity:0;transform:translateY(-.6em)}13.5%,100%{opacity:1;transform:none}}
+.s1 .cur{animation-name:s1c}
+@keyframes s1c{0%{left:70%;top:70%}5%{left:12%;top:12%}6%{transform:scale(.85)}7%{transform:none;left:12%;top:12%}9%,100%{left:16%;top:36%}10%{transform:scale(.85)}11%{transform:none}}
+
+/* 2. Convertir */
+.s2 .ttl{position:absolute;left:4%;top:5%;font-weight:700;font-size:1.05em;z-index:2;background:#fff;padding-right:1em}
+.s2 .badge{display:inline-block;margin-left:.5em;font-size:.7em;padding:.1em .5em;border-radius:.4em;background:#e6f4ea;color:#137333;font-weight:700;vertical-align:.15em;animation-name:s2b}
+@keyframes s2b{0%,12.5%{opacity:1}13%,100%{opacity:0}}
+.s2 .ok{position:absolute;left:4%;top:5%;font-weight:700;font-size:1.05em;opacity:0;z-index:3;background:#fff;padding-right:1em;animation-name:s2o}
+.s2 .ok span{color:#248A3D;font-size:.8em;margin-left:.5em}
+@keyframes s2o{0%,12.5%{opacity:0}13.5%,100%{opacity:1}}
+.s2 .mb{position:absolute;left:4%;top:17%;display:flex;gap:1.2em;font-size:.85em;z-index:2;background:#fff;padding-right:1em}
+.s2 .mb span:first-child{animation-name:s2mb;border-radius:.3em;padding:0 .3em;margin-left:-.3em}
+@keyframes s2mb{0%,4.5%{background:transparent}5%,11.5%{background:#e8eaed}12%,100%{background:transparent}}
+.s2 .grid{top:28%}
+.s2 .menu{left:4%;top:26%;opacity:0;animation-name:s2m;z-index:3}
+@keyframes s2m{0%,5%{opacity:0}6%,11.5%{opacity:1}12%,100%{opacity:0}}
+.s2 .it{--hl:s2h}
+@keyframes s2h{0%,8.5%{background:transparent}9%,11.5%{background:#e8f0fe}12%,100%{background:transparent}}
+.s2 .cur{animation-name:s2c}
+@keyframes s2c{0%{left:60%;top:75%}5%{left:6%;top:18%}6%{transform:scale(.85)}7%{transform:none;left:6%;top:18%}9%,100%{left:22%;top:52%}10%{transform:scale(.85)}11%{transform:none}}
+
+@media(prefers-reduced-motion:reduce){.demo *{animation:none!important}.sc:not(:first-child){display:none}.sc:first-child{opacity:1}.s1 .file{opacity:1}}
+
+#guide{width:min(580px,calc(100vw - 24px))}
+#guide form{display:flex;flex-direction:column;gap:16px;max-height:calc(100dvh - 48px);overflow-y:auto}
+#guide form>*{flex:none}
+#guide .intro{margin:0;color:var(--ink-soft);font-size:15px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:s}
+.steps li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;background:var(--surface-2);border-radius:12px;padding:14px 16px;counter-increment:s}
+.steps li::before{content:counter(s);width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center}
+.steps b{display:block;font-size:16px;margin-bottom:2px}
+.steps p{margin:0;font-size:14px;color:var(--ink-soft);line-height:1.5}
+.steps code,.why code{font-family:inherit;background:var(--surface);border-radius:6px;padding:1px 6px;color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.why{margin:0;font-size:13px;color:var(--ink-faint);line-height:1.5}
+.help{display:block;margin:12px auto 0;border:none;background:none;color:var(--accent);font-size:15px;font-weight:600;min-height:44px}
+
+/* 3. Entra i tria (nova) */
+.s3n .bd{background:#F5F5F7}
+.s3n .pk{position:absolute;left:18%;right:18%;top:7%;height:66%;background:#fff;border-radius:.8em;box-shadow:0 .5em 2em rgba(0,0,0,.18);padding:.7em 0;animation-name:s3k}
+@keyframes s3k{0%,13%{opacity:1}14%,100%{opacity:0}}
+.s3n .pkh{font-weight:700;padding:0 1em .4em;font-size:.95em}
+.s3n .pkr{height:17%;display:flex;align-items:center;padding:0 1em;font-size:.88em}
+.s3n .it{--hl:s3h}
+@keyframes s3h{0%,6.5%{background:transparent}7%,100%{background:#e8f0fe}}
+.s3n .btnb{right:1em;bottom:.7em;animation-name:s3p}
+@keyframes s3p{0%,11.5%{transform:none}12%{transform:scale(.9)}12.5%,100%{transform:none}}
+.s3n .ok3{position:absolute;left:14%;right:14%;top:14%;display:grid;gap:.6em;opacity:0;animation-name:s3r}
+@keyframes s3r{0%,14%{opacity:0;transform:translateY(.5em)}15.5%,100%{opacity:1;transform:none}}
+.s3n .sbox{background:#fff;border-radius:.6em;padding:.45em .8em;box-shadow:0 .2em .8em rgba(0,0,0,.08);font-size:.9em}
+.s3n .pl{justify-self:start;color:#248A3D;background:rgba(36,138,61,.12);border-radius:2em;padding:.25em .9em;font-weight:600;font-size:.85em}
+.s3n .cur{animation-name:s3c}
+@keyframes s3c{0%{left:60%;top:88%}5%,6.5%{left:36%;top:29%}6%{transform:scale(.85)}10%,100%{left:70%;top:63%}12%{transform:scale(.85)}12.5%{transform:none}}
+/* 3 escenes de 6 s dins el mateix bucle de 18 s */
+.sc:nth-child(1){--d:0s}.sc:nth-child(2){--d:6s}.sc:nth-child(3){--d:12s}
+@keyframes sc{0%{opacity:0}1.5%,31.5%{opacity:1}33%,100%{opacity:0}}
+
+/* Sessió */
+body{padding-top:84px}
+.top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:flex-end;padding:12px 16px;z-index:40;pointer-events:none}
+.me{pointer-events:auto;position:relative}
+#meBtn{display:flex;align-items:center;gap:8px;border:none;background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 14px 4px 4px;min-height:44px;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep);font-size:15px;font-weight:600}
+.av{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;overflow:hidden;flex:none}
+.av img{width:100%;height:100%;object-fit:cover}
+#meBtn .nm{max-width:8em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu{position:absolute;right:0;top:calc(100% + 8px);background:var(--surface);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.18),inset 0 0 0 1px var(--sep);width:min(280px,calc(100vw - 32px));padding:6px}
+#menu .who{padding:10px 12px 12px;border-bottom:1px solid var(--sep);margin-bottom:6px}
+#menu .who b{display:block;line-height:1.3}
+#menu .who span{display:block;font-size:13px;color:var(--ink-soft);overflow-wrap:anywhere}
+#menu .who small{display:block;font-size:13px;color:var(--ink-faint);margin-top:6px;overflow-wrap:anywhere}
+#menu button{display:block;width:100%;text-align:left;border:none;background:none;color:var(--ink);font-size:16px;padding:10px 12px;border-radius:10px;min-height:44px}
+#menu button:hover{background:var(--surface-2)}
+#menu .out{color:var(--no)}
+.gbtn{display:inline-flex;align-items:center;justify-content:center;gap:12px;border:none;border-radius:980px;background:var(--surface);color:var(--ink);font-size:17px;font-weight:600;padding:12px 26px 12px 18px;min-height:54px;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep)}
+.gbtn:hover{box-shadow:var(--shadow),inset 0 0 0 1px var(--accent)}
+.gbtn svg{width:22px;height:22px;flex:none}
+.gbtn:disabled{opacity:.6;cursor:progress}
+.welcome{text-align:center}
+.welcome .note{font-size:15px;color:var(--ink-soft);margin:16px auto 0;max-width:26em;text-wrap:balance}
+#pick{text-align:center}
+#pick p.lead{margin:0 0 20px;color:var(--ink-soft)}
+.big{font-size:17px;padding:14px 28px;min-height:52px}
+#pf{margin-top:14px;text-align:left}
+#pick .err{margin:12px 0 0}
+.mini{border:none;background:none;color:var(--accent);font-size:13px;font-weight:600;padding:6px 4px;min-height:32px}
+.demo-tag{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;border-radius:999px;padding:6px 14px;z-index:30;white-space:nowrap}
+.fp{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.fp button{width:100%;display:flex;align-items:center;gap:12px;text-align:left;border:none;background:var(--surface-2);color:var(--ink);border-radius:10px;padding:12px 14px;font-size:16px;min-height:48px}
+.fp button:hover{box-shadow:inset 0 0 0 2px var(--accent)}
+.fp i{width:16px;height:20px;border-radius:3px;background:#188038;flex:none}
+.fp small{display:block;font-size:13px;color:var(--ink-soft)}
+footer a{color:var(--accent);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="top"><div class="me" id="me" hidden>
+<button type="button" id="meBtn" aria-haspopup="true" aria-expanded="false" aria-controls="menu"><span class="av" id="av"></span><span class="nm" id="meName"></span></button>
+<div id="menu" role="menu" hidden>
+<div class="who"><b id="mName"></b><span id="mMail"></span><small id="mSheet"></small></div>
+<button type="button" role="menuitem" id="mChg">Canviar de full</button>
+<button type="button" role="menuitem" id="mRel">Actualitza les dades</button>
+<button type="button" role="menuitem" data-guide>Com funciona</button>
+<button type="button" role="menuitem" class="out" id="mOut">Tancar sessió</button>
+</div>
+</div></div>
+<div class="wrap">
+<header>
+<div class="ai" id="ai" aria-live="polite">
+<svg viewBox="0 0 92 104" role="button" tabindex="0" aria-label="Fes pessigolles a l'Ai">
+<defs><linearGradient id="aiG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5AB0FF"/><stop offset="1" stop-color="#2A85F0"/></linearGradient>
+<clipPath id="aiClip"><rect x="8" y="22" width="74" height="68" rx="28"/></clipPath>
+<radialGradient id="aiShade" cx=".42" cy=".4" r=".62"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></radialGradient>
+<radialGradient id="aiSheen" cx=".32" cy=".26" r=".45"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<filter id="aiNoise" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".75 1.9" numOctaves="3" seed="7"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.8" intercept="-.4"/><feFuncG type="linear" slope="1.8" intercept="-.4"/><feFuncB type="linear" slope="1.8" intercept="-.4"/></feComponentTransfer></filter>
+<filter id="aiFuzz" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="1" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.6"/></filter>
+<filter id="aiSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter>
+</defs>
+<g class="body">
+<path class="ant" d="M46 26q-1-9 4-14" fill="none" stroke="#2A85F0" stroke-width="3" stroke-linecap="round"/>
+<circle class="glow" cx="51" cy="11" r="6"/>
+<circle class="bulb" cx="51" cy="11" r="5"/>
+<ellipse class="feet" cx="32" cy="95" rx="10" ry="6" fill="#2A85F0"/><ellipse class="feet" cx="60" cy="95" rx="10" ry="6" fill="#2A85F0"/>
+<rect x="10" y="24" width="72" height="72" rx="28" fill="#FFF6E5"/>
+<rect x="8" y="22" width="74" height="68" rx="28" fill="url(#aiG)" filter="url(#aiFuzz)"/>
+<g clip-path="url(#aiClip)">
+<rect x="8" y="22" width="74" height="68" fill="url(#aiShade)"/>
+<rect x="8" y="22" width="74" height="68" fill="url(#aiSheen)"/>
+<rect x="8" y="22" width="74" height="68" filter="url(#aiNoise)" opacity=".85" style="mix-blend-mode:overlay"/>
+<rect x="8" y="22" width="74" height="68" filter="url(#aiNoise)" opacity=".18" style="mix-blend-mode:multiply"/>
+<rect x="8" y="22" width="74" height="68" rx="28" fill="none" stroke="#fff" stroke-opacity=".65" stroke-width="7" filter="url(#aiSoft)"/>
+</g>
+<path d="M22 28q-8 20 0 56" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".35"/>
+<g class="open"><g class="lid">
+<g class="pup"><circle cx="34" cy="55" r="10" fill="#1D1D1F"/><circle cx="37.5" cy="51" r="3.6" fill="#fff"/><circle cx="30.5" cy="59" r="1.6" fill="#fff"/></g>
+<g class="pup"><circle cx="60" cy="55" r="10" fill="#1D1D1F"/><circle cx="63.5" cy="51" r="3.6" fill="#fff"/><circle cx="56.5" cy="59" r="1.6" fill="#fff"/></g>
+</g></g>
+<g class="sweat"><path class="drop" d="M8 26q6 9 0 13q-6-4 0-13z" fill="#6EC1FF" stroke="#fff" stroke-width="1.5"/><path class="drop" d="M86 30q6 9 0 13q-6-4 0-13z" fill="#6EC1FF" stroke="#fff" stroke-width="1.5"/><path class="drop" d="M89 54q5 8 0 11q-5-3 0-11z" fill="#6EC1FF" stroke="#fff" stroke-width="1.5"/></g>
+<path class="winkEye" d="M51 56q9-8 18 0" fill="none" stroke="#1D1D1F" stroke-width="4" stroke-linecap="round"/>
+<g class="happy" fill="none" stroke="#1D1D1F" stroke-width="4" stroke-linecap="round"><path d="M26 57q8-11 16 0"/><path d="M52 57q8-11 16 0"/></g>
+<ellipse cx="23" cy="69" rx="6" ry="4" fill="#FF8FB1" opacity=".75"/><ellipse cx="71" cy="69" rx="6" ry="4" fill="#FF8FB1" opacity=".75"/>
+<g class="worry" fill="none" stroke="#1D1D1F" stroke-width="3.5" stroke-linecap="round"><path d="M26 43q6-5 13-3"/><path d="M68 43q-6-5-13-3"/></g>
+<g class="brows" fill="none" stroke="#1D1D1F" stroke-width="4" stroke-linecap="round"><path d="M25 40l15 6"/><path d="M69 40l-15 6"/></g>
+<path class="mAngry" d="M41 74q6-6 12 0" fill="none" stroke="#1D1D1F" stroke-width="3" stroke-linecap="round"/>
+<path class="mSmile" d="M42 69q5 5 10 0" fill="none" stroke="#1D1D1F" stroke-width="3" stroke-linecap="round"/>
+<g class="mBig"><path d="M40 67q7 11 14 0z" fill="#1D1D1F"/><path d="M43.5 71.5q3.5-2.5 7 0q-3.5 3-7 0z" fill="#FF8FB1"/></g>
+<ellipse class="mO" cx="47" cy="71" rx="3.6" ry="4.4" fill="#1D1D1F"/>
+<path class="mFlat" d="M41 70q3-2.5 6 0t6 0" fill="none" stroke="#1D1D1F" stroke-width="3" stroke-linecap="round"/>
+</g>
+</svg>
+<div class="bub" id="bub"></div>
+</div>
+<h1>Ai, saps si he <em>comprat</em> aquest llibre?</h1>
+<p class="sub">Cerca per qualsevol dada del full: ISBN, títol, autor, editorial, matèria… o escaneja el codi de barres.</p>
+</header>
+
+<main>
+<section id="welcome" class="welcome" hidden>
+<button type="button" class="gbtn" id="gIn"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Entra amb Google</button>
+<p class="note">Connecta el full on apuntes les compres i, a la fira, sabràs en un segon si ja tens un llibre. La web només veu el full que tu triïs.</p>
+<p id="wMsg" class="err" aria-live="polite"></p>
+<button type="button" class="help" data-guide>Com funciona?</button>
+</section>
+
+<section id="pick" class="card" hidden>
+<h2>Tria el teu full</h2>
+<p class="lead">Busca'l al teu Drive i toca'l. Només s'ha de fer el primer cop.</p>
+<button type="button" class="buy big" id="pBtn">Tria'l del teu Drive</button>
+<div><button type="button" class="link-btn" id="pasteT" aria-expanded="false" aria-controls="pf">o enganxa'n l'enllaç</button></div>
+<form id="pf" class="row" autocomplete="off" hidden>
+<input id="sheetIn" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="Enllaç del full">
+<button type="submit" class="buy">Continua</button>
+</form>
+<p id="sMsg" class="err" aria-live="polite"></p>
+<button type="button" class="link-btn" id="pBack" hidden>Torna al cercador</button>
+<button type="button" class="help" data-guide>El tens en Excel? Mira com passar-lo a Google</button>
+</section>
+
+<div id="app" hidden>
+<form id="f" class="search-wrap" autocomplete="off" role="search">
+<input type="search" id="q" placeholder="Escriu o escaneja…" aria-label="Cerca" enterkeyhint="search">
+<div class="in-btns">
+<button type="button" id="clr" aria-label="Esborra">&times;</button>
+<button type="button" id="scan" aria-label="Escaneja el codi de barres" title="Escaneja l'ISBN"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M17 8v8"/></svg></button>
+</div>
+</form>
+<div class="count" id="st" aria-live="polite">Carregant…</div>
+<div id="out"></div>
+</div>
+</main>
+
+<footer><span id="sName"></span><span id="sSep" hidden> · </span><button type="button" data-guide>Com funciona</button> · <a href="privacitat.html" id="privL">Privadesa i galetes</a></footer>
+</div>
+<div class="demo-tag" id="demoTag" hidden>Mode de prova · dades d'exemple</div>
+
+<div id="fx" aria-hidden="true"></div>
+<input type="file" id="photo" accept="image/*" capture="environment" hidden>
+
+<dialog id="scanDlg">
+<form method="dialog">
+<h2>Escaneja l'ISBN</h2>
+<div id="camBox"><video id="cam" playsinline muted></video></div>
+<p class="hint" id="scanMsg">Apunta al codi de barres del llibre.</p>
+<div class="acts"><button type="button" class="link-btn" id="usePhoto">Fes una foto</button><button type="button" class="buy" id="scanClose">Tanca</button></div>
+</form>
+</dialog>
+
+<dialog id="guide" aria-labelledby="gTitle">
+<form method="dialog">
+<h2 id="gTitle">Com connectar el teu full</h2>
+<p class="intro">Només s'ha de fer el primer cop. És qüestió d'un minut.</p>
+<div class="demo" role="img" aria-label="Animació de tres passos: pujar l'Excel a Drive, desar-lo com a full de Google i triar-lo a la web després d'entrar amb Google.">
+<div class="dmi"><div class="sc s1"><div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">drive.google.com</span></div><div class="bd">
+<div class="side"></div><div class="nou">+ Nou</div>
+<div class="box menu"><div>Carpeta nova</div><div class="hl it">Pujada de fitxers</div><div>Pujada de carpetes</div></div>
+<div class="file"><span class="fileic" style="background:#188038"></span>compres.xlsx</div>
+<svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11-6.5 1 3.8 7-2.8 1.4-3.8-7L4 20z" fill="#fff" stroke="#1D1D1F" stroke-width="1.5" stroke-linejoin="round"/></svg>
+<span class="cap"><b>1</b>Puja l'Excel a Drive</span></div></div>
+
+<div class="sc s2"><div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">docs.google.com/spreadsheets/…</span></div><div class="bd">
+<div class="grid"></div>
+<div class="ttl">compres<span class="badge">.XLSX</span></div>
+<div class="ok">compres<span>✓ Full de Google</span></div>
+<div class="mb"><span>Fitxer</span><span>Edita</span><span>Visualitza</span></div>
+<div class="box menu"><div>Comparteix</div><div>Fes una còpia</div><div class="hl it">Desa com a Fulls de càlcul de Google</div></div>
+<svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11-6.5 1 3.8 7-2.8 1.4-3.8-7L4 20z" fill="#fff" stroke="#1D1D1F" stroke-width="1.5" stroke-linejoin="round"/></svg>
+<span class="cap"><b>2</b>Desa'l com a full de Google</span></div></div>
+<div class="sc s3n"><div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">Ai, saps si he comprat aquest llibre?</span></div><div class="bd">
+<div class="pk"><div class="pkh">Tria el teu full</div>
+<div class="pkr"><span class="fileic" style="background:#188038"></span>Receptes</div>
+<div class="pkr hl it"><span class="fileic" style="background:#188038"></span>compres</div>
+<div class="pkr"><span class="fileic" style="background:#188038"></span>Pressupost 2026</div>
+<span class="btnb">Selecciona</span></div>
+<div class="ok3"><div class="sbox"><b>9788413035505</b></div><span class="pl">● Ja està comprat</span></div>
+<svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11-6.5 1 3.8 7-2.8 1.4-3.8-7L4 20z" fill="#fff" stroke="#1D1D1F" stroke-width="1.5" stroke-linejoin="round"/></svg>
+<span class="cap"><b>3</b>Entra amb Google i tria'l</span></div></div>
+</div></div>
+
+<ol class="steps">
+<li><div><b>Puja l'Excel a Google Drive</b><p>Si el tens a l'ordinador, entra a <code>drive.google.com</code> i prem <code>+ Nou</code> → <code>Pujada de fitxers</code>. Si ja és un full de Google, passa al pas 3.</p></div></li>
+<li><div><b>Converteix-lo en full de Google</b><p>Obre'l des de Drive. Si al costat del nom hi posa <code>.XLSX</code>, ves a <code>Fitxer</code> → <code>Desa com a Fulls de càlcul de Google</code>. Se'n crea una còpia nova: treballa sempre amb aquesta.</p></div></li>
+<li><div><b>Entra amb Google i tria'l</b><p>Prem <code>Entra amb Google</code>, després <code>Tria'l del teu Drive</code> i toca el full. Si el tens obert, també en pots enganxar l'enllaç. <span data-consulta>La web se'n recordarà en aquest dispositiu fins que tanquis la sessió.</span><span data-escriure hidden>La web se'n recordarà, també a l'ordinador o a un altre mòbil.</span></p></div></li>
+</ol>
+<p class="why">La web només pot obrir el full que tries, cap altre fitxer del teu Drive. <span data-consulta>Només el consulta: no hi canvia ni hi afegeix res.</span><span data-escriure hidden>El botó "El compro" hi afegeix files a una pestanya nova, <code>COMPRES WEB</code>, i no toca res més.</span> Si un company fa servir el mateix full, comparteix-l'hi des de Google Drive i que el triï ell també.</p>
+<div class="acts"><button type="submit" class="buy">Entesos</button></div>
+</form>
+</dialog>
+
+<dialog id="dlg">
+<form id="bf" method="dialog">
+<h2>El compro</h2>
+<label>Títol<input id="bTitol" required maxlength="300"></label>
+<label>Autor/a<input id="bAutor" maxlength="200"></label>
+<div class="two">
+<label>ISBN<input id="bIsbn" inputmode="numeric" maxlength="40"></label>
+<label>Exemplars<input id="bEx" type="number" min="1" max="99" value="1" required></label>
+</div>
+<label>Qui el compra<input id="bQui" required maxlength="80" autocomplete="name"></label>
+<label>Notes<input id="bNotes" maxlength="300"></label>
+<span id="bMsg" class="err" aria-live="polite"></span>
+<div class="acts"><button type="button" class="link-btn" id="bCancel">Cancel·la</button><button type="submit" class="buy" id="bOk">Desa</button></div>
+</form>
+</dialog>
+
+<dialog id="fakePick" aria-labelledby="fpT">
+<form method="dialog">
+<h2 id="fpT">Tria el teu full</h2>
+<p class="hint">Simulació del selector de Google Drive (mode de prova).</p>
+<ul class="fp">
+<li><button type="button" data-fp="demo-compres"><i></i><span>Compres biblioteca<small>Modificat fa 2 dies</small></span></button></li>
+<li><button type="button" data-fp="demo-receptes"><i></i><span>Receptes<small>Modificat el 3 de novembre</small></span></button></li>
+</ul>
+<div class="acts"><button type="submit" class="link-btn">Cancel·la</button></div>
+</form>
+</dialog>
+
+<script src="config.js"></script>
+<script src="escaner.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

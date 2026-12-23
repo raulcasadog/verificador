@@ -1,0 +1,648 @@
+(function(){
+var DEMO=!CONFIG.CLIENT_ID||location.hash==='#demo';
+var WRITE=CONFIG.ESCRIURE===true; /* Si no és true, la web només llegeix. */
+var DRIVE_FILE='https://www.googleapis.com/auth/drive.file';
+var SCOPE='openid email profile '+DRIVE_FILE;
+var SHEETS='https://sheets.googleapis.com/v4/spreadsheets/', DRIVE='https://www.googleapis.com/drive/v3/files';
+var WEB_SHEET='COMPRES WEB', WEB_HEADER=['Data','ISBN','Títol','Autor/a','Exemplars','Qui el compra','Notes'];
+var SKIP=/^(llegenda|clau web)$/i, MIME='application/vnd.google-apps.spreadsheet';
+var $=function(id){return document.getElementById(id)};
+var st=$('st'), out=$('out');
+var books=[], busy=false, SHEET='', lastRaw='', lastIsbn=false, DATA=null;
+var USER=null, FULL=null, TOK=null, TOKEXP=0, tc=null, pending=[];
+var LSU='ai-usuari', LSF='ai-full', LSK='verificador-qui';
+function lsData(){return 'ai-dades:'+SHEET}
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function norm(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function digits(s){return String(s==null?'':s).toUpperCase().replace(/[^0-9X]/g,'')}
+function isbn13(d){if(d.length===10){var b='978'+d.slice(0,9),s=0;for(var i=0;i<12;i++)s+=(+b[i])*(i%2?3:1);return b+((10-s%10)%10)}return d}
+var aiEl=$('ai'), bub=$('bub'), aiT;
+var lastMood=['',''], tickling=false;
+var GIGGLES=['Ji ji ji! Pessigolles no!','Ai, ai, ai! Que em fas riure!','Hi hi! Para, para!','Uiii, que soc molt pessigollera!'];
+var GRUMPY=['Escolta! A la biblioteca està prohibit somriure, aquí es ve a treballar!','Xxxxt! Silenci, que això és una biblioteca!','Una pessigolla més i et poso una sanció de préstec!','Que no tens llibres per catalogar, o què?'];
+var taps=0, tapT, grumpyN=0, dodges=0, dodgeT;
+var RUN=['No m\'atraparàs!','Per aquí!','Uiii, quasi!','Massa lenta!'];
+function buzz(pat){try{navigator.vibrate&&navigator.vibrate(pat)}catch(e){}}
+function goHome(){aiEl.classList.add('home');aiEl.style.transform='';setTimeout(function(){aiEl.classList.remove('home')},650)}
+var placed=false;
+function resetTaps(){taps=0;dodges=0;if(!placed)goHome()}
+function dodge(){
+  dodges--;clearTimeout(tapT);tapT=setTimeout(resetTaps,6000);
+  var svg=aiEl.querySelector('svg'), r=svg.getBoundingClientRect();
+  var cur=aiEl.style.transform.match(/-?[\d.]+/g)||[0,0], cx=+cur[0], cy=+cur[1];
+  var baseX=r.left-cx, baseY=r.top-cy, W=innerWidth, H=innerHeight;
+  var maxX=Math.max(10,W-r.width-Math.min(250,W*.45)), maxY=Math.max(10,H-r.height-10);
+  var tx, ty, tries=0;
+  do{tx=10+Math.random()*(maxX-10);ty=10+Math.random()*(maxY-10);tries++}
+  while(tries<12&&Math.hypot(tx-r.left,ty-r.top)<Math.min(W,H)*.35);
+  aiEl.style.transform='translate('+Math.round(tx-baseX)+'px,'+Math.round(ty-baseY)+'px)';
+  var done=dodges<=0;
+  aiEl.className='ai '+(done?'wink':'tickle');void aiEl.offsetWidth;
+  bub.classList.remove('angry');
+  bub.textContent=done?'Uf, em rendeixo… Soc tota teva!':RUN[Math.floor(Math.random()*RUN.length)];bub.classList.add('show');
+  buzz(done?[40,60,40]:15);
+  clearTimeout(aiT);tickling=true;
+  if(done){clearTimeout(tapT);tapT=setTimeout(resetTaps,12000)}
+  aiT=setTimeout(function(){tickling=false;mood(lastMood[0],lastMood[1])},done?3500:1500);
+}
+function tickle(){
+  clearTimeout(aiT);clearTimeout(tapT);tickling=true;
+  taps++;tapT=setTimeout(resetTaps,6000);
+  if(taps===2)dodges=4;
+  var angry=taps>=5;
+  aiEl.className='ai '+(angry?'angry':'tickle');void aiEl.offsetWidth;
+  bub.classList.toggle('angry',angry);
+  bub.textContent=angry?GRUMPY[grumpyN++%GRUMPY.length]:GIGGLES[Math.floor(Math.random()*GIGGLES.length)];bub.classList.add('show');
+  buzz(angry?[220,90,220,90,220]:[25,35,25,35,25,35,25]);
+  if(angry){taps=0;dodges=0;setTimeout(goHome,3200)}
+  aiT=setTimeout(function(){tickling=false;bub.classList.remove('angry');mood(lastMood[0],lastMood[1])},angry?4000:1800);
+}
+var aiSvg=aiEl.querySelector('svg');
+var DIZZY=['Ai… m\'encanta viatjar… les guies són al prestatge 91.'];
+function rain(kind){
+  var fx=$('fx'), em=kind==='heart'?['💖','❤️','💗','💕','💘']:['🍑'], n=kind==='heart'?46:38, html='';
+  for(var i=0;i<n;i++){
+    var sz=20+Math.random()*30, t=(2.6+Math.random()*2.2).toFixed(2)+'s', d=(Math.random()*1.3).toFixed(2)+'s';
+    var x=Math.round((Math.random()-.5)*160)+'px', r=Math.round((Math.random()-.5)*(kind==='heart'?60:720))+'deg';
+    html+='<span class="'+(kind==='heart'?'up':'down')+'" style="left:'+(Math.random()*100).toFixed(1)+'%;font-size:'+sz.toFixed(0)+'px;--t:'+t+';--d:'+d+';--x:'+x+';--r:'+r+'">'+em[i%em.length]+'</span>';
+  }
+  fx.innerHTML=html;
+  clearTimeout(rain.t);rain.t=setTimeout(function(){fx.innerHTML=''},6500);
+}
+function shape(pts){
+  if(pts.length<16)return '';
+  var minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,len=0,i;
+  for(i=0;i<pts.length;i++){var p=pts[i];minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minY=Math.min(minY,p[1]);maxY=Math.max(maxY,p[1]);if(i)len+=Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1])}
+  var w=maxX-minX,h=maxY-minY,diag=Math.hypot(w,h);
+  if(w<60||h<60||w/h>2.5||h/w>2.5)return '';
+  var a=pts[0],z=pts[pts.length-1];
+  if(Math.hypot(a[0]-z[0],a[1]-z[1])>diag*.4)return '';
+  if(len<diag*2.2)return '';
+  var lo=0;for(i=1;i<pts.length;i++)if(pts[i][1]>pts[lo][1])lo=i;
+  function at(target,dir){var acc=0,j=lo;while(acc<target){var k=(j+dir+pts.length)%pts.length;acc+=Math.hypot(pts[k][0]-pts[j][0],pts[k][1]-pts[j][1]);j=k;if(j===lo)break}return pts[j]}
+  var P=pts[lo],A=at(len*.1,-1),B=at(len*.1,1);
+  var v1=[A[0]-P[0],A[1]-P[1]],v2=[B[0]-P[0],B[1]-P[1]];
+  var ang=Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(v1[0],v1[1])*Math.hypot(v2[0],v2[1])||1))))*180/Math.PI;
+  var cx=(P[0]-minX)/w;
+  return ang<118&&cx>.25&&cx<.75?'heart':'peach';
+}
+var drag=null;
+aiSvg.addEventListener('pointerenter',function(e){if(e.pointerType==='mouse'&&dodges>0&&!drag)dodge()});
+aiSvg.addEventListener('pointerdown',function(e){
+  if(e.pointerType!=='mouse'&&dodges>0&&Math.random()<.75){e.preventDefault();aiSvg._skip=true;dodge();return}
+  var cur=aiEl.style.transform.match(/-?[\d.]+/g)||[0,0];
+  drag={x:e.clientX,y:e.clientY,tx:+cur[0],ty:+cur[1],moved:false,id:e.pointerId,pts:[]};
+  try{aiSvg.setPointerCapture(e.pointerId)}catch(err){}
+});
+aiSvg.addEventListener('pointermove',function(e){
+  if(!drag||e.pointerId!==drag.id)return;
+  var dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  if(!drag.moved){
+    if(Math.hypot(dx,dy)<6)return;
+    drag.moved=true;dodges=0;placed=true;clearTimeout(aiT);clearTimeout(tapT);tickling=true;
+    aiEl.className='ai dizzy dragging';bub.classList.remove('angry');
+    bub.textContent=DIZZY[Math.floor(Math.random()*DIZZY.length)];bub.classList.add('show');buzz(20);
+  }
+  e.preventDefault();
+  var lp=drag.pts[drag.pts.length-1];
+  if(!lp||Math.hypot(e.clientX-lp[0],e.clientY-lp[1])>4)drag.pts.push([e.clientX,e.clientY]);
+  aiEl.style.transform='translate('+Math.round(drag.tx+dx)+'px,'+Math.round(drag.ty+dy)+'px)';
+});
+function endDrag(e){
+  if(!drag||(e&&e.pointerId!==drag.id))return;
+  var was=drag.moved, pts=drag.pts;drag=null;
+  if(!was)return;
+  aiSvg._skip=true;setTimeout(function(){aiSvg._skip=false},50);
+  aiEl.classList.remove('dragging');
+  var sh=shape(pts);
+  if(sh==='heart'){rain('heart');aiEl.className='ai tickle';bub.textContent='Ooh! Jo també t\'estimo!';buzz([30,60,30,60,120])}
+  else if(sh==='peach'){rain('peach');aiEl.className='ai wink';bub.textContent='Uiii, préssecs! Quin estiu més sucós!';buzz([40,40,40])}
+  else bub.textContent='Quin viatge més bonic!';
+  aiT=setTimeout(function(){tickling=false;mood(lastMood[0],lastMood[1])},sh?3200:1800);
+}
+aiSvg.addEventListener('pointerup',endDrag);
+aiSvg.addEventListener('pointercancel',endDrag);
+aiSvg.addEventListener('dblclick',function(){placed=false;goHome()});
+aiSvg.addEventListener('click',function(){if(aiSvg._skip){aiSvg._skip=false;return}tickle()});
+aiEl.querySelector('svg').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();tickle()}});
+function mood(state,text){
+  lastMood=[state,text];
+  if(tickling)return;
+  aiEl.className='ai'+(state?' '+state:'');
+  void aiEl.offsetWidth;
+  if(text){bub.textContent=text;bub.classList.add('show')}else bub.classList.remove('show');
+}
+function closeD(d){if(d.open){d.close?d.close():d.removeAttribute('open')}}
+function openD(d){d.showModal?d.showModal():d.setAttribute('open','')}
+function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
+function lsJson(k){try{return JSON.parse(lsGet(k)||'null')}catch(e){return null}}
+function ss(k,v){try{v==null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch(e){}}
+
+/* ---------- Pantalles ---------- */
+function screen(name){
+  $('welcome').hidden=name!=='welcome';$('pick').hidden=name!=='pick';$('app').hidden=name!=='app';
+  $('me').hidden=!USER;$('menu').hidden=true;$('meBtn').setAttribute('aria-expanded','false');
+}
+function showUser(){
+  if(!USER)return;
+  var av=$('av');av.textContent=(USER.name||'?').charAt(0).toUpperCase();
+  if(USER.pic){var im=new Image();im.alt='';im.referrerPolicy='no-referrer';im.onload=function(){av.textContent='';av.appendChild(im)};im.src=USER.pic}
+  $('meName').textContent=USER.name;$('mName').textContent=USER.full||USER.name;$('mMail').textContent=USER.email||'';
+  $('mSheet').textContent=FULL?'Full: '+FULL.name:'';
+  $('sName').textContent=FULL?FULL.name:'';$('sSep').hidden=!FULL;
+}
+function showWelcome(msg){
+  USER=null;screen('welcome');$('wMsg').textContent=msg||'';
+  mood('','Hola! Soc l\'Ai. Entra i et diré si ja tens el llibre.');
+}
+function showPick(msg){
+  screen('pick');$('sMsg').textContent=msg||'';$('pBack').hidden=!FULL;
+  mood(msg?'no':'',msg?'Ai, aquest full no el puc obrir.':'Ara tria el full on apuntes les compres.');
+}
+$('meBtn').addEventListener('click',function(e){
+  e.stopPropagation();var m=$('menu');m.hidden=!m.hidden;this.setAttribute('aria-expanded',String(!m.hidden));
+});
+document.addEventListener('click',function(e){if(!e.target.closest('#me')){$('menu').hidden=true;$('meBtn').setAttribute('aria-expanded','false')}});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')$('menu').hidden=true});
+
+/* ---------- Dades ---------- */
+function ago(iso){
+  var t=Date.parse(iso);if(!t)return '';
+  var m=Math.round((Date.now()-t)/60000);
+  if(m<2)return 'actualitzat ara mateix';
+  if(m<60)return 'actualitzat fa '+m+' min';
+  if(m<60*24)return 'actualitzat fa '+Math.round(m/60)+' h';
+  var d=new Date(t);return 'dades del '+d.getDate()+'/'+(d.getMonth()+1);
+}
+function setStatus(extra){
+  var n=books.length.toLocaleString('ca')+' llibres';
+  var when=DATA?ago(DATA.at):'';
+  st.innerHTML=esc(n)+(when?' · '+esc(when):'')+(extra?' · '+extra:' · <button type="button" class="mini" data-rel>Actualitza</button>');
+}
+function ingest(json,fromLocal){
+  var d=typeof json==='string'?JSON.parse(json):json;
+  DATA=d;
+  books=d.rows.map(function(r){
+    var sh=d.sheets[r[0]], dd=digits(r[3]);
+    var ex=sh.ex.map(function(h,j){return [h,r[4][j]]}).filter(function(e){return e[1]!==''&&e[1]!=null});
+    return {t:r[1],a:r[2],i:String(r[3]).replace(/^ISBN\s*-?\s*/i,''),y:r[7]||'',e:r[8]||'',d:dd.length>=10?isbn13(dd):dd,s:sh.n,k:sh.k,ex:ex,qui:r[5]||'',
+      h:norm(r[1]+' '+r[2]+' '+r[3]+' '+(r[6]||'')+' '+sh.n)};
+  });
+  setStatus(fromLocal?'actualitzant…':'');
+  if(!$('q').value.trim())mood('','Hola! Soc l\'Ai. Quin llibre busquem?');
+  else search();
+}
+function kind(name){
+  if(/^SAB/i.test(name))return 'SAB';
+  if(/SELPART|DIBA/i.test(name))return 'DIBA';
+  if(name===WEB_SHEET)return 'WEB';
+  return 'Altres';
+}
+function year(v){var m=String(v||'').match(/\b(1[5-9]\d\d|20\d\d)\b/);return m?m[1]:''}
+/* Converteix les pestanyes del full en la llista de llibres (mateix format que la versió Apps Script) */
+function build(title,names,grids){
+  var sheets=[], rows=[];
+  names.forEach(function(name,gi){
+    var v=grids[gi]||[];
+    if(SKIP.test(name)||v.length<2)return;
+    var h=-1;
+    for(var i=0;i<Math.min(v.length,10);i++){if((v[i]||[]).some(function(c){return /^titol/.test(norm(c))})){h=i;break}}
+    if(h<0)return;
+    var head=v[h].map(function(c){return String(c==null?'':c).trim()}), nh=head.map(norm);
+    var find=function(re){for(var i=0;i<nh.length;i++)if(re.test(nh[i]))return i;return -1};
+    var cT=find(/^titol/), cA=find(/^autor/), cI=find(/isbn/), cQ=find(/^qui/);
+    var cY=find(/^any/), cP=find(/^publicacio/), cE=find(/^(editorial|editornom)/);
+    var cEx=[];nh.forEach(function(x,i){if(/^(unitats|exemplars)/.test(x))cEx.push(i)});
+    var idx=sheets.length;
+    sheets.push({n:name,k:kind(name),ex:cEx.map(function(i){return head[i]})});
+    var cell=function(row,i){return i>=0?String(row[i]==null?'':row[i]).trim():''};
+    for(var r=h+1;r<v.length;r++){
+      var row=v[r]||[];
+      var t=cell(row,cT), isbn=cell(row,cI);
+      if(!t&&!isbn)continue;
+      rows.push([idx,t,cell(row,cA),isbn,cEx.map(function(i){return cell(row,i)}),cell(row,cQ),
+        row.filter(function(c,i){c=String(c==null?'':c).trim();return i!==cT&&i!==cA&&i!==cI&&c!==''&&!/^https?:/i.test(c)})
+           .map(function(c){return String(c).trim()}).join(' ').slice(0,250),
+        year(cell(row,cY))||year(cell(row,cP)),
+        cell(row,cE).replace(/[,.;:]+$/,'')]);
+    }
+  });
+  return {at:new Date().toISOString(),name:title,tabs:names,sheets:sheets,rows:rows};
+}
+
+/* ---------- Google: sessió ---------- */
+(function(){var s=null;try{s=JSON.parse(sessionStorage.getItem('ai-tok')||'null')}catch(e){}if(s&&s.e>Date.now()){TOK=s.t;TOKEXP=s.e}})();
+function tokenOk(){return DEMO||(TOK&&Date.now()<TOKEXP-60000)}
+function dropToken(){TOK=null;TOKEXP=0;ss('ai-tok',null)}
+function addScript(src,cb){var s=document.createElement('script');s.src=src;s.async=true;s.onload=function(){cb()};s.onerror=function(){cb(new Error('load'))};document.head.appendChild(s)}
+function initGis(){
+  if(DEMO)return;
+  addScript('https://accounts.google.com/gsi/client',function(err){
+    if(err||!window.google||!google.accounts)return;
+    tc=google.accounts.oauth2.initTokenClient({client_id:CONFIG.CLIENT_ID,scope:SCOPE,callback:onTok,error_callback:onTokErr});
+  });
+}
+function flush(err){
+  var p=pending;pending=[];
+  p.forEach(function(x){if(err)x[1]&&x[1](err);else x[0]()});
+}
+function onTok(r){
+  if(!r||r.error){flush(new Error('Google no ha donat permís ('+((r&&r.error)||'error')+').'));return}
+  if(!google.accounts.oauth2.hasGrantedAllScopes(r,DRIVE_FILE)){flush(new Error('Cal que marquis la casella que permet a la web obrir el full que triïs.'));return}
+  TOK=r.access_token;TOKEXP=Date.now()+(+r.expires_in||3600)*1000;
+  ss('ai-tok',JSON.stringify({t:TOK,e:TOKEXP}));
+  flush(null);
+}
+function onTokErr(e){
+  var t=e&&e.type;
+  flush(new Error(t==='popup_failed_to_open'?'El navegador ha bloquejat la finestra de Google. Permet les finestres emergents per a aquesta web i torna-ho a provar.':
+    t==='popup_closed'?'Has tancat la finestra de Google abans d\'acabar.':'No s\'ha pogut connectar amb Google.'));
+}
+/* Demana a Google un permís nou si cal. S'ha de cridar des d'un toc de l'usuari (Google obre una finestra). */
+function withToken(cb,fail){
+  if(tokenOk()){cb();return}
+  if(!tc){fail&&fail(new Error(navigator.onLine===false?'No hi ha connexió.':'Google encara s\'està carregant. Torna-ho a provar d\'aquí a un moment.'));return}
+  pending.push([cb,fail]);
+  if(pending.length>1)return;
+  try{tc.requestAccessToken({prompt:'',login_hint:(USER&&USER.email)||''})}catch(e){flush(new Error('No s\'ha pogut obrir Google.'))}
+}
+function api(method,url,body){
+  /* En mode de només consulta no surt cap petició que pugui canviar res a Google. */
+  if(!WRITE&&method!=='GET')return Promise.reject(new Error('Aquesta web només consulta el full, no hi escriu.'));
+  return fetch(url,{method:method,headers:body?{Authorization:'Bearer '+TOK,'Content-Type':'application/json'}:{Authorization:'Bearer '+TOK},body:body?JSON.stringify(body):undefined})
+    .then(function(r){
+      if(r.status===401)dropToken();
+      return r.json().catch(function(){return {}}).then(function(j){
+        if(!r.ok){var e=new Error((j.error&&j.error.message)||('Error '+r.status));e.status=r.status;throw e}
+        return j;
+      });
+    });
+}
+function qs(o){return Object.keys(o).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(o[k])}).join('&')}
+function propKey(){return 'aiVerificador_'+(USER&&USER.sub||'x')}
+
+function login(){
+  var b=$('gIn');b.disabled=true;$('wMsg').textContent='';mood('think','Un moment…');
+  var fail=function(e){b.disabled=false;$('wMsg').textContent=e.message;mood('no','Uf, no ha anat bé.')};
+  if(DEMO){
+    setTimeout(function(){b.disabled=false;USER={name:'Marta',full:'Marta Puig',email:'marta.puig@exemple.cat',sub:'demo'};lsSet(LSU,JSON.stringify(USER));showUser();showPick()},500);
+    return;
+  }
+  withToken(function(){
+    api('GET','https://www.googleapis.com/oauth2/v3/userinfo').then(function(u){
+      USER={name:u.given_name||u.name||u.email,full:u.name||'',email:u.email||'',sub:u.sub,pic:u.picture||''};
+      lsSet(LSU,JSON.stringify(USER));showUser();
+      return findSaved();
+    }).then(function(f){
+      b.disabled=false;
+      if(f)useSheet(f.id,f.name,false);else showPick();
+    }).catch(fail);
+  },fail);
+}
+/* La web recorda el full de cada persona dins el mateix fitxer (propietat privada de l'app), així el troba en qualsevol dispositiu. */
+function findSaved(){
+  if(!WRITE)return Promise.resolve(null);
+  return api('GET',DRIVE+'?'+qs({q:"appProperties has { key='"+propKey()+"' and value='1' } and trashed=false and mimeType='"+MIME+"'",
+    fields:'files(id,name)',pageSize:5,orderBy:'modifiedTime desc',supportsAllDrives:'true',includeItemsFromAllDrives:'true'}))
+    .then(function(j){return (j.files&&j.files[0])||null}).catch(function(){return null});
+}
+function rememberSheet(id,oldId){
+  if(DEMO||!WRITE)return;
+  var set={},unset={};set[propKey()]='1';unset[propKey()]=null;
+  api('PATCH',DRIVE+'/'+encodeURIComponent(id)+'?supportsAllDrives=true&fields=id',{appProperties:set}).catch(function(){});
+  if(oldId&&oldId!==id)api('PATCH',DRIVE+'/'+encodeURIComponent(oldId)+'?supportsAllDrives=true&fields=id',{appProperties:unset}).catch(function(){});
+}
+function logout(){
+  if(SHEET)lsDel(lsData());
+  lsDel(LSU);lsDel(LSF);lsDel(LSK);dropToken();
+  FULL=null;SHEET='';books=[];DATA=null;out.innerHTML='';$('q').value='';
+  showUser();showWelcome();
+}
+$('gIn').addEventListener('click',login);
+$('mOut').addEventListener('click',logout);
+$('mChg').addEventListener('click',function(){showPick()});
+$('pBack').addEventListener('click',function(){screen('app');mood('','Hola! Soc l\'Ai. Quin llibre busquem?')});
+
+/* ---------- Selector de Drive (Google Picker) ---------- */
+var pickerP=null;
+function loadPicker(){
+  if(!pickerP)pickerP=new Promise(function(res,rej){
+    addScript('https://apis.google.com/js/api.js',function(err){
+      if(err||!window.gapi){pickerP=null;rej(new Error('No s\'ha pogut carregar el selector de Google.'));return}
+      gapi.load('picker',{callback:res,onerror:function(){pickerP=null;rej(new Error('No s\'ha pogut carregar el selector de Google.'))}});
+    });
+  });
+  return pickerP;
+}
+function openPicker(fileId){
+  $('sMsg').textContent='';
+  if(DEMO){openD($('fakePick'));return}
+  var fail=function(e){$('sMsg').textContent=e.message};
+  withToken(function(){
+    loadPicker().then(function(){
+      var P=google.picker, b=new P.PickerBuilder()
+        .setDeveloperKey(CONFIG.API_KEY).setAppId(CONFIG.APP_ID).setOAuthToken(TOK)
+        .setLocale('ca').setCallback(onPick).setSize(Math.min(innerWidth-20,1051),Math.min(innerHeight-20,650));
+      if(fileId){
+        b.setTitle('Toca el full i prem Selecciona').enableFeature(P.Feature.NAV_HIDDEN)
+         .addView(new P.DocsView(P.ViewId.SPREADSHEETS).setFileIds(fileId).setMode(P.DocsViewMode.LIST));
+      }else{
+        b.setTitle('Tria el teu full de compres')
+         .addView(new P.DocsView(P.ViewId.SPREADSHEETS).setMode(P.DocsViewMode.LIST).setLabel('Els meus fulls').setOwnedByMe(true))
+         .addView(new P.DocsView(P.ViewId.SPREADSHEETS).setMode(P.DocsViewMode.LIST).setLabel('Compartits amb mi').setOwnedByMe(false));
+      }
+      b.build().setVisible(true);
+    }).catch(fail);
+  },fail);
+}
+function onPick(data){
+  var P=google.picker;
+  if(data[P.Response.ACTION]!==P.Action.PICKED)return;
+  var d=data[P.Response.DOCUMENTS][0];
+  useSheet(d[P.Document.ID],d[P.Document.NAME],true);
+}
+$('pBtn').addEventListener('click',function(){openPicker('')});
+$('pasteT').addEventListener('click',function(){var f=$('pf');f.hidden=!f.hidden;this.setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden)$('sheetIn').focus()});
+function idOf(s){var m=String(s).match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/)||String(s).trim().match(/^([a-zA-Z0-9_-]{20,})$/);return m?m[1]:''}
+$('pf').addEventListener('submit',function(e){
+  e.preventDefault();
+  var v=$('sheetIn').value, id=idOf(v);
+  if(!id){$('sMsg').textContent='Això no sembla un enllaç de Google Sheets.';return}
+  if(/rtpof=true/.test(v)){$('sMsg').textContent='Aquest enllaç és d\'un Excel (.xlsx) obert a Google. Primer fes Fitxer → Desa com a Fulls de càlcul de Google i enganxa l\'enllaç de la còpia nova.';return}
+  openPicker(id);
+});
+document.querySelector('#fakePick .fp').addEventListener('click',function(e){
+  var b=e.target.closest('[data-fp]');if(!b)return;
+  closeD($('fakePick'));
+  useSheet(b.getAttribute('data-fp'),b.querySelector('span').firstChild.textContent,true);
+});
+
+/* ---------- Connectar i llegir el full ---------- */
+function useSheet(id,name,isNew){
+  var old=FULL&&FULL.id;
+  if(isNew)rememberSheet(id,old);
+  if(old&&old!==id)lsDel(lsData());
+  FULL={id:id,name:name||''};lsSet(LSF,JSON.stringify(FULL));
+  start(true);
+}
+function start(canAsk){
+  SHEET=FULL.id;books=[];DATA=null;out.innerHTML='';
+  showUser();screen('app');
+  var saved=lsGet(lsData());
+  if(saved){try{ingest(saved,tokenOk())}catch(e){}}
+  else st.textContent='Carregant…';
+  if(tokenOk()||canAsk)load();
+  else if(!saved)setStatus('');
+}
+function fetchData(id){
+  if(DEMO)return new Promise(function(res,rej){setTimeout(function(){
+    if(id!=='demo-compres'){var e=new Error('Aquest full no té cap pestanya amb una columna «Títol».');e.status=422;rej(e);return}
+    var s=demoSheets();res(mergeLocal(build('Compres biblioteca',s.names,s.grids)))},600)});
+  var base=SHEETS+encodeURIComponent(id);
+  return api('GET',base+'?fields='+encodeURIComponent('properties.title,sheets.properties.title')).then(function(meta){
+    var names=(meta.sheets||[]).map(function(s){return s.properties.title});
+    var want=names.filter(function(n){return !SKIP.test(n)});
+    if(!want.length)return build(meta.properties.title,names,[]);
+    var q=want.map(function(n){return 'ranges='+encodeURIComponent("'"+n.replace(/'/g,"''")+"'")}).join('&');
+    return api('GET',base+'/values:batchGet?'+q+'&valueRenderOption=FORMATTED_VALUE&majorDimension=ROWS').then(function(v){
+      var grids=(v.valueRanges||[]).map(function(r){return r.values||[]});
+      var d=build(meta.properties.title,want,grids);d.tabs=names;return d;
+    });
+  });
+}
+function load(){
+  if(busy||!SHEET)return;
+  var id=SHEET;
+  var fail=function(e){
+    busy=false;if(id!==SHEET)return;
+    if(e.status===403||e.status===404){showPick('No puc obrir «'+(FULL&&FULL.name||'aquest full')+'». Potser l\'han esborrat o ja no el comparteixen amb tu. Torna a triar-lo.');return}
+    if(e.status===422){showPick(e.message);return}
+    if(books.length)setStatus('<span class="err">'+esc(navigator.onLine===false?'sense connexió':e.message)+'</span> <button type="button" class="mini" data-rel>Torna-ho a provar</button>');
+    else st.innerHTML='<span class="err">'+esc(e.message)+'</span> <button type="button" class="mini" data-rel>Torna-ho a provar</button>';
+  };
+  busy=true;
+  if(books.length)setStatus('actualitzant…');
+  withToken(function(){
+    fetchData(id).then(function(d){
+      busy=false;if(id!==SHEET)return;
+      if(!d.sheets.length){showPick('«'+d.name+'» no té cap pestanya amb una columna «Títol». Tria el full on tens les compres.');return}
+      if(FULL&&d.name&&FULL.name!==d.name){FULL.name=d.name;lsSet(LSF,JSON.stringify(FULL));showUser()}
+      var json=JSON.stringify(d);lsSet(lsData(),json);ingest(d);
+    }).catch(fail);
+  },fail);
+}
+document.addEventListener('click',function(e){if(e.target.closest('[data-rel]'))load()});
+$('mRel').addEventListener('click',function(){$('menu').hidden=true;load()});
+/* ---------- Cerca ---------- */
+function exText(h){
+  if(!h.ex.length)return '';
+  var u=h.ex.filter(function(e){return /^(unitats|exemplars)$/i.test(e[0])});
+  return (u.length?u[0][1]:h.ex.map(function(e){return e[1]}).join(' / '))+' ex.';
+}
+function aladi(h){
+  var base='https://aladi.diba.cat/search*cat/?searchtype=';
+  if(h.d&&h.d.length>=10)return base+'i&searcharg='+encodeURIComponent(h.d);
+  return base+'t&searcharg='+encodeURIComponent(h.t||'');
+}
+function search(){
+  var raw=$('q').value.trim();
+  $('clr').classList.toggle('show',!!raw);
+  if(!raw||!books.length){out.innerHTML='';mood('',books.length?'Hola! Soc l\'Ai. Quin llibre busquem?':'');return}
+  var d=digits(raw);
+  var asIsbn=d.length>=10&&/^[\d\s\-xX]+$/.test(raw.replace(/^isbn:?\s*/i,''));
+  var hits;
+  if(asIsbn){var q=isbn13(d);hits=books.filter(function(b){return b.d===q})}
+  else{var toks=norm(raw).split(' ').filter(Boolean);hits=books.filter(function(b){return toks.every(function(t){return b.h.indexOf(t)>=0})})}
+  lastRaw=raw;lastIsbn=asIsbn;
+  if(!hits.length){
+    mood('no','Ai, aquest no el tinc!');
+    out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--no)"><i></i>No consta</span><p>Cap llibre coincideix amb «'+esc(raw)+'».</p><div class="acts2"><a href="'+esc(aladi(asIsbn?{d:isbn13(d)}:{t:raw}))+'" target="_blank" rel="noopener">Busca\'l a l\'Aladí ↗</a>'+(WRITE?'<button type="button" class="buy" data-new="1">El compro</button>':'')+'</div></div>';
+    return;
+  }
+  var shown=hits.slice(0,100);
+  if(asIsbn)mood('yes','Ja el tens! Surt a '+hits[0].s+(hits.length>1?' i '+(hits.length-1)+' lloc'+(hits.length>2?'s':'')+' més':'')+'.');
+  else if(hits.length===1)mood('yes','Mira, n\'he trobat un!');
+  else mood('many','N\'he trobat '+hits.length+'. Mira si és algun d\'aquests.');
+  var v=asIsbn
+    ?'<div class="verdict"><span class="pill" style="--c:var(--ok)"><i></i>Ja està comprat</span><p>'+(hits.length===1?'Surt 1 vegada':'Surt '+hits.length+' vegades')+' al full.</p></div>'
+    :'<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>'+(hits.length===1?'1 coincidència':hits.length+' coincidències')+'</span><p>Per anar segur, cerca per ISBN.</p></div>';
+  out.innerHTML=v+'<ul class="res">'+shown.map(function(h){
+    var where=h.k==='Altres'?h.s:h.k==='WEB'?'Web':h.k+' · '+h.s;
+    var ex=exText(h);
+    var meta=[h.e,h.y,h.i?'ISBN '+h.i:''].filter(Boolean).join(' · ');
+    return '<li><div class="l"><div class="t">'+esc(h.t||'(sense títol)')+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+'</div>'+
+      '<div class="r"><b>'+esc(where)+'</b>'+(ex?'<br>'+esc(ex):'')+(h.qui?'<br>'+esc(h.qui):'')+'<br><a href="'+esc(aladi(h))+'" target="_blank" rel="noopener">Aladí ↗</a></div></li>';
+  }).join('')+'</ul>'+(hits.length>shown.length?'<p class="more">Es mostren els primers '+shown.length+'. Afina la cerca.</p>':'');
+}
+$('f').addEventListener('submit',function(e){e.preventDefault();search();$('q').blur()});
+var tm;$('q').addEventListener('input',function(){clearTimeout(tm);if($('q').value.trim())mood('think','A veure…');tm=setTimeout(search,350)});
+$('clr').addEventListener('click',function(){$('q').value='';search();$('q').focus()});
+
+/* ---------- Escàner ---------- */
+var scanDlg=$('scanDlg'), video=$('cam'), stream=null, timer=null, zx=null;
+var FORMATS=['ean_13','ean_8','upc_a'];
+function validIsbn(c){return /^(97[89]\d{10}|\d{9}[\dX])$/.test(c)}
+function found(code){stopCam();closeD(scanDlg);$('q').value=code;search()}
+function stopCam(){
+  clearInterval(timer);timer=null;
+  if(zx){try{zx.reset()}catch(e){}zx=null}
+  if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+}
+function zxReader(){
+  if(!window.ZXing)return null;
+  var hints=new Map();
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A]);
+  hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+  return new ZXing.BrowserMultiFormatReader(hints);
+}
+function noCam(){stopCam();$('scanMsg').textContent='No puc obrir la càmera aquí. Fes una foto del codi de barres.'}
+function startScan(){
+  $('scanMsg').textContent='Apunta al codi de barres del llibre.';
+  mood('think','Ensenya-me el codi de barres!');
+  openD(scanDlg);
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){noCam();return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false}).then(function(s){
+    stream=s;video.srcObject=s;video.play();
+    if('BarcodeDetector' in window){
+      var bd=new BarcodeDetector({formats:FORMATS});
+      timer=setInterval(function(){
+        if(video.readyState<2)return;
+        bd.detect(video).then(function(r){var c=r[0]&&r[0].rawValue;if(c&&validIsbn(c))found(c)}).catch(function(){});
+      },250);
+    }else{
+      zx=zxReader();
+      if(!zx){noCam();return}
+      zx.decodeFromVideoElementContinuously(video,function(res){if(res){var c=res.getText();if(validIsbn(c))found(c)}});
+    }
+  }).catch(noCam);
+}
+$('scan').addEventListener('click',startScan);
+$('scanClose').addEventListener('click',function(){stopCam();closeD(scanDlg)});
+scanDlg.addEventListener('close',stopCam);
+$('usePhoto').addEventListener('click',function(){$('photo').click()});
+$('photo').addEventListener('change',function(e){
+  var f=e.target.files[0];if(!f)return;
+  var url=URL.createObjectURL(f);
+  $('scanMsg').textContent='Llegint la foto…';
+  function done(c){URL.revokeObjectURL(url);e.target.value='';if(c&&validIsbn(c))found(c);else $('scanMsg').textContent='No he trobat cap ISBN a la foto. Prova-ho més a prop i amb llum.'}
+  function tryZx(){var r=zxReader();if(!r){done(null);return}r.decodeFromImageUrl(url).then(function(res){done(res.getText())}).catch(function(){done(null)})}
+  if('BarcodeDetector' in window){
+    createImageBitmap(f).then(function(img){return new BarcodeDetector({formats:FORMATS}).detect(img)})
+      .then(function(r){var c=r[0]&&r[0].rawValue;if(c)done(c);else tryZx()}).catch(tryZx);
+  }else tryZx();
+});
+
+/* ---------- El compro ---------- */
+var dlg=$('dlg');
+function openBuy(pre){
+  if(!WRITE)return;
+  $('bTitol').value=pre.t||'';$('bAutor').value='';$('bIsbn').value=pre.i||'';$('bNotes').value='';
+  $('bEx').value=1;$('bMsg').textContent='';$('bQui').value=lsGet(LSK)||(USER&&USER.full)||'';
+  openD(dlg);
+  setTimeout(function(){$(pre.i?'bTitol':'bAutor').focus()},50);
+}
+out.addEventListener('click',function(e){
+  if(!e.target.closest('button.buy'))return;
+  openBuy(lastIsbn?{i:lastRaw}:{t:lastRaw});
+});
+$('bCancel').addEventListener('click',function(){closeD(dlg)});
+function clean(s,max){return String(s||'').replace(/^[\s=+\-@']+/,'').trim().slice(0,max)}
+function stamp(){var d=new Date(),p=function(n){return (n<10?'0':'')+n};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
+function ensureWebSheet(base){
+  if(DATA&&DATA.tabs&&DATA.tabs.indexOf(WEB_SHEET)>=0)return Promise.resolve();
+  return api('POST',base+':batchUpdate',{requests:[{addSheet:{properties:{title:WEB_SHEET,gridProperties:{frozenRowCount:1}}}}]}).then(function(r){
+    var sid=r.replies[0].addSheet.properties.sheetId;
+    return api('POST',base+':batchUpdate',{requests:[
+      {updateCells:{start:{sheetId:sid,rowIndex:0,columnIndex:0},fields:'userEnteredValue,userEnteredFormat.textFormat.bold',
+        rows:[{values:WEB_HEADER.map(function(h){return {userEnteredValue:{stringValue:h},userEnteredFormat:{textFormat:{bold:true}}}})}]}},
+      {repeatCell:{range:{sheetId:sid,startColumnIndex:1,endColumnIndex:2},cell:{userEnteredFormat:{numberFormat:{type:'TEXT'}}},fields:'userEnteredFormat.numberFormat'}}
+    ]});
+  }).catch(function(e){if(!/already exists|ja existeix|existe/i.test(e.message))throw e});
+}
+/* Afegeix la compra a les dades guardades al mòbil, perquè surti a l'instant encara que no hi hagi connexió per tornar a llegir el full. */
+function addLocal(p){
+  var d=addLocalTo(DATA||{at:new Date().toISOString(),name:FULL.name,tabs:[],sheets:[],rows:[]},p);
+  if(d.tabs&&d.tabs.indexOf(WEB_SHEET)<0)d.tabs.push(WEB_SHEET);
+  lsSet(lsData(),JSON.stringify(d));
+  return d;
+}
+/* RAW: Google desa el text tal com és i no l'interpreta mai com a fórmula. */
+function writeRow(p){
+  if(DEMO){var x=lsJson('ai-demo-compres')||[];x.push(p);lsSet('ai-demo-compres',JSON.stringify(x));return new Promise(function(r){setTimeout(r,400)})}
+  var base=SHEETS+encodeURIComponent(SHEET);
+  return ensureWebSheet(base).then(function(){
+    return api('POST',base+'/values/'+encodeURIComponent("'"+WEB_SHEET+"'!A1")+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',
+      {values:[[stamp(),p.isbn,p.titol,p.autor,p.exemplars,p.qui,p.notes]]});
+  });
+}
+$('bf').addEventListener('submit',function(e){
+  e.preventDefault();
+  if(!WRITE)return;
+  var p={titol:clean($('bTitol').value,300),autor:clean($('bAutor').value,200),isbn:clean($('bIsbn').value,40),
+    exemplars:Math.max(1,Math.min(99,parseInt($('bEx').value,10)||1)),qui:clean($('bQui').value,80),notes:clean($('bNotes').value,300)};
+  if(!p.titol&&!p.isbn){$('bMsg').textContent='Cal el títol o l\'ISBN.';return}
+  if(!p.qui){$('bMsg').textContent='Cal posar qui el compra.';return}
+  lsSet(LSK,p.qui);
+  $('bOk').disabled=true;$('bMsg').textContent='Desant…';
+  var fail=function(err){
+    $('bOk').disabled=false;
+    $('bMsg').textContent=err.status===403?'No tens permís per editar aquest full. Demana a qui l\'ha creat que te\'l comparteixi com a Editor.':(navigator.onLine===false?'No hi ha connexió. Torna-ho a provar quan en tinguis.':err.message||'No s\'ha pogut desar.');
+  };
+  withToken(function(){
+    writeRow(p).then(function(){
+      $('bOk').disabled=false;closeD(dlg);
+      $('q').value=p.isbn||p.titol;ingest(addLocal(p));
+      mood('yes','Apuntat! Ja surt a COMPRES WEB.');
+    }).catch(fail);
+  },fail);
+});
+
+/* ---------- Mode de prova ---------- */
+function demoSheets(){
+  return {names:['SAB1-26','SELPART1-26','ALTRES COMPRES','Llegenda'],grids:[
+    [['titol','autor','materia','ISBN','exemplars Sant Andreu','exemplars Bon Pastor'],
+     ['La plaça del Diamant','Rodoreda, Mercè','Novel·la','9788413035505','1','1'],
+     ['Jo confesso','Cabré, Jaume','Novel·la','9788475882208','1',''],
+     ['Canto jo i la muntanya balla','Sala, Irene','Novel·la','9788433915467','2','1'],
+     ['Permagel','Marçal, Eva Baltasar','Novel·la','9788412026405','1',''],
+     ['Tot el que hem perdut','Barceló, Marta','Novel·la','9788466431125','','1'],
+     ['Les veus del Pamano','Cabré, Jaume','Novel·la','9788497872010','1','1'],
+     ['Una pàtria','Neus Canyelles','Poesia','9788415954439','1','']],
+    [['Unitats','Autor','Títol','ISBN','Editorial','Any publicació'],
+     ['2','Gabriel García Márquez','Cien años de soledad','9788439738305','Random House','2023'],
+     ['1','Maria Barbal','Pedra de tartera','9788475965673','Edicions de 1984','2019'],
+     ['1','Joan Sales','Incerta glòria','9788497870443','Club Editor','2012'],
+     ['3','Najat El Hachmi','El lunes nos querrán','9788423358373','Destino','2021'],
+     ['1','Montserrat Roig','El temps de les cireres','9788418033575','Edicions 62','2021']],
+    [['Compres puntuals'],['Títol','Autor','ISBN'],
+     ['Solitud','Víctor Català','9788418033322'],
+     ['La mort i la primavera','Mercè Rodoreda','9788475883137']],
+    [['Llegenda'],['SAB: Servei de Biblioteques']]
+  ]};
+}
+function mergeLocal(d){
+  if(!WRITE)return d;
+  (lsJson('ai-demo-compres')||[]).forEach(function(p){addLocalTo(d,p)});
+  return d;
+}
+function addLocalTo(d,p){
+  var idx=-1;d.sheets.forEach(function(s,i){if(s.n===WEB_SHEET)idx=i});
+  if(idx<0){idx=d.sheets.length;d.sheets.push({n:WEB_SHEET,k:'WEB',ex:['Exemplars']})}
+  d.rows.push([idx,p.titol,p.autor,p.isbn,[String(p.exemplars)],p.qui,p.notes||'','','']);
+  return d;
+}
+
+/* ---------- Guia i inici ---------- */
+var guide=$('guide');
+document.addEventListener('click',function(e){if(e.target.closest('[data-guide]')){$('menu').hidden=true;openD(guide)}});
+$('demoTag').hidden=!DEMO;
+document.querySelectorAll('[data-escriure]').forEach(function(x){x.hidden=!WRITE});
+document.querySelectorAll('[data-consulta]').forEach(function(x){x.hidden=WRITE});
+initGis();
+USER=lsJson(LSU);FULL=lsJson(LSF);
+if(USER&&FULL&&FULL.id){start(false)}
+else if(USER){showUser();showPick()}
+else showWelcome();
+})();
