@@ -64,6 +64,16 @@ var DESPESA=(function(){
     m=pestanya.match(/-(\d\d)$/);
     return m?'20'+m[1]:'';
   }
+  /* Diners d'un llibre apuntat més d'un cop, sense comptar-hi la primera compra. files: les seves files [{p:preu, u:unitats}].
+     Una fila sense preu agafa el d'una altra fila del mateix ISBN. Les de 0 exemplars no costen res.
+     Torna null si cap fila no té preu. */
+  function repetit(files){
+    var te=function(b){return !isNaN(b.p)&&b.p>0}, ref=files.filter(te)[0];
+    var c=files.filter(function(b){return b.u>0}).slice(1);
+    if(!c.length)return 0;
+    if(!ref)return null;
+    return c.reduce(function(s,b){return s+(te(b)?b.p:ref.p)*b.u},0);
+  }
   /* list: [{g:grup, p:preu, u:unitats, y:any, s:pestanya}] */
   function resum(list,y){
     var r={total:0,ex:0,grups:[],zero:0,sense:0,pestanyes:[]}, per={}, vist={};
@@ -77,7 +87,7 @@ var DESPESA=(function(){
     r.grups=Object.keys(per).map(function(k){return per[k]}).sort(function(a,b){return b.e-a.e});
     return r;
   }
-  return {grup:grup,numero:numero,columnes:columnes,unitats:unitats,any:any,resum:resum,
+  return {grup:grup,numero:numero,columnes:columnes,unitats:unitats,any:any,repetit:repetit,resum:resum,
     nom:function(g){return g.charAt(0)==='='?g.slice(1):NOMS[g]||'Sense matèria'},
     codi:function(g){return CODI[g]||(NOMS[g]?g:'')}};
 })();
