@@ -190,13 +190,16 @@ function ingest(json,fromLocal){
     var sh=d.sheets[r[0]], dd=digits(r[3]);
     var ex=sh.ex.map(function(h,j){return [h,r[4][j]]}).filter(function(e){return e[1]!==''&&e[1]!=null});
     return {t:r[1],a:r[2],i:String(r[3]).replace(/^ISBN\s*-?\s*/i,''),y:r[7]||'',e:r[8]||'',d:dd.length>=10?isbn13(dd):dd,s:sh.n,k:sh.k,ex:ex,qui:r[5]||'',
-      h:norm(r[1]+' '+r[2]+' '+r[3]+' '+(r[6]||'')+' '+sh.n),m:MATERIES.de(r[9],r[10]),sg:!!r[9]};
+      h:norm(r[1]+' '+r[2]+' '+r[3]+' '+(r[6]||'')+' '+sh.n),m:MATERIES.de(r[9],r[10]),sg:!!r[9],
+      g:DESPESA.grup(r[9],r[10]),p:DESPESA.numero(r[11]),u:r[12]==null?1:r[12],yc:DESPESA.any(sh.n)};
   });
   /* El mateix ISBN pot sortir amb signatura en una pestanya i sense en una altra: la matèria de la signatura és més precisa */
-  var perIsbn={};
-  books.forEach(function(b){if(b.m&&b.d.length>=10&&(b.sg||!perIsbn[b.d]))perIsbn[b.d]=b.m});
-  books.forEach(function(b){if(!b.sg&&perIsbn[b.d])b.m=perIsbn[b.d];b.mw=b.m?' '+norm(b.m.w)+' ':''});
+  var perIsbn={}, grupIsbn={};
+  books.forEach(function(b){if(b.m&&b.d.length>=10&&(b.sg||!perIsbn[b.d]))perIsbn[b.d]=b.m;if(b.g&&b.d.length>=10&&(b.sg||!grupIsbn[b.d]))grupIsbn[b.d]=b.g});
+  books.forEach(function(b){if(!b.sg&&perIsbn[b.d])b.m=perIsbn[b.d];if(!b.g)b.g=grupIsbn[b.d]||'';b.mw=b.m?' '+norm(b.m.w)+' ':''});
   setStatus(fromLocal?'actualitzant…':'');
+  $('statB').hidden=!books.some(function(b){return !isNaN(b.p)});
+  if(statOn){showStats();return}
   if(!$('q').value.trim())mood('','Hola! Soc l\'Ai. Quin llibre busquem?');
   else{var p=picked;search();if(p)confirmBook(p)}
 }
@@ -219,7 +222,7 @@ function build(title,names,grids){
     var head=v[h].map(function(c){return String(c==null?'':c).trim()}), nh=head.map(norm);
     var find=function(re){for(var i=0;i<nh.length;i++)if(re.test(nh[i]))return i;return -1};
     var cT=find(/^titol/), cA=find(/^autor/), cI=find(/isbn/), cQ=find(/^qui/);
-    var cY=find(/^any/), cP=find(/^publicacio/), cE=find(/^(editorial|editornom)/), cS=find(/^(signatura|topografic|cdu)/), cM=find(/^materi/);
+    var cY=find(/^any/), cP=find(/^publicacio/), cE=find(/^(editorial|editornom)/), cS=find(/^(signatura|topografic|cdu)/), cM=find(/^materi/), cD=DESPESA.columnes(nh);
     var cEx=[];nh.forEach(function(x,i){if(/^(unitats|exemplars)/.test(x))cEx.push(i)});
     var idx=sheets.length;
     sheets.push({n:name,k:kind(name),ex:cEx.map(function(i){return head[i]})});
@@ -228,11 +231,13 @@ function build(title,names,grids){
       var row=v[r]||[];
       var t=cell(row,cT), isbn=cell(row,cI);
       if(!t&&!isbn)continue;
+      if(row===v[h]||(norm(t)===nh[cT]&&norm(isbn)===(nh[cI]||'')))continue; /* capçalera repetida enmig del full */
       rows.push([idx,t,cell(row,cA),isbn,cEx.map(function(i){return cell(row,i)}),cell(row,cQ),
         row.filter(function(c,i){c=String(c==null?'':c).trim();return i!==cT&&i!==cA&&i!==cI&&i!==cM&&c!==''&&!/^https?:/i.test(c)})
            .map(function(c){return String(c).trim()}).join(' ').slice(0,250),
         year(cell(row,cY))||year(cell(row,cP)),
-        cell(row,cE).replace(/[,.;:]+$/,''),cell(row,cS),cell(row,cM)]);
+        cell(row,cE).replace(/[,.;:]+$/,''),cell(row,cS),cell(row,cM),
+        cell(row,cD.p),DESPESA.unitats(cD.u.map(function(i){return cell(row,i)}))]);
     }
   });
   return {at:new Date().toISOString(),name:title,tabs:names,sheets:sheets,rows:rows};
@@ -336,7 +341,7 @@ function rememberSheet(id,oldId){
 function logout(){
   if(SHEET)lsDel(lsData());
   lsDel(LSU);lsDel(LSF);lsDel(LSK);dropToken();
-  FULL=null;SHEET='';books=[];DATA=null;out.innerHTML='';$('q').value='';
+  FULL=null;SHEET='';books=[];statOn=false;DATA=null;out.innerHTML='';$('q').value='';
   showUser();showWelcome();
 }
 $('gIn').addEventListener('click',login);
@@ -457,7 +462,7 @@ function useSheet(id,name,isNew){
   start(true);
 }
 function start(canAsk){
-  SHEET=FULL.id;books=[];DATA=null;out.innerHTML='';
+  SHEET=FULL.id;books=[];statOn=false;$('statB').hidden=true;DATA=null;out.innerHTML='';
   showUser();screen('app');
   var saved=lsGet(lsData());
   if(saved){try{ingest(saved,tokenOk())}catch(e){}}
@@ -540,6 +545,7 @@ function confirmBook(b){
 }
 /* «@ai psicologia»: l'Ai diu el número de la matèria */
 function askAi(q){
+  if(/^(estad|despes|gast|diners|quant.*gast)/.test(norm(q))){showStats();return}
   if(!q){out.innerHTML='';mood('','Digues-me una matèria i et diré el número. Per exemple: @ai cuina');return}
   var r=MATERIES.pregunta(q);
   if(!r.length){
@@ -554,7 +560,7 @@ function askAi(q){
   }).join('')+'</ul><p class="more">Són números generals. Els llibres infantils porten una «I» al davant.</p>';
 }
 function search(){
-  picked=null;
+  picked=null;statOn=false;
   var raw=$('q').value.trim();
   $('clr').classList.toggle('show',!!raw);
   if(raw.charAt(0)==='@'){askAi(raw.replace(/^@\s*(ai?(?![a-zà-ú]))?[\s:,]*/i,''));return}
@@ -593,7 +599,7 @@ out.addEventListener('click',function(e){
   if(p){
     var y=scrollY;
     if(confirmBook(shown[+p.dataset.i])){listY=y;scrollTo(0,0);out.querySelector('.back').focus({preventScroll:true})}
-  }else if(e.target.closest('.back')){
+  }else if(e.target.closest('.back:not([data-surt])')){
     var i=shown.indexOf(picked);search();scrollTo(0,listY);
     var el=out.querySelector('.pick[data-i="'+i+'"]');if(el)el.focus({preventScroll:true});
   }
@@ -601,6 +607,48 @@ out.addEventListener('click',function(e){
 $('f').addEventListener('submit',function(e){e.preventDefault();search();$('q').blur()});
 var tm;$('q').addEventListener('input',function(){clearTimeout(tm);if($('q').value.trim())mood('think','A veure…');tm=setTimeout(search,350)});
 $('clr').addEventListener('click',function(){$('q').value='';search();$('q').focus()});
+
+/* ---------- Estadístiques ---------- */
+var statOn=false, statY='';
+function euros(n){return Math.round(n).toLocaleString('ca',{useGrouping:'always'})+' €'}
+function num(n){return n.toLocaleString('ca',{useGrouping:'always'})}
+function showStats(){
+  clearTimeout(tm);statOn=true;picked=null;
+  var anys=[];
+  books.forEach(function(b){if(b.yc&&!isNaN(b.p)&&anys.indexOf(b.yc)<0)anys.push(b.yc)});
+  anys.sort();
+  if(anys.indexOf(statY)<0)statY='';
+  var r=DESPESA.resum(books.map(function(b){return {g:b.g,p:b.p,u:b.u,y:b.yc,s:b.s}}),statY);
+  var h='<button type="button" class="link-btn back" data-surt>‹ Torna al cercador</button>';
+  if(!r.grups.length){
+    mood('','Ai, no hi trobo cap preu!');
+    out.innerHTML=h+'<div class="verdict"><p>Per saber què has gastat, el full ha de tenir una columna «Preu». Si ja la té, prem «Actualitza».</p></div>';
+    return;
+  }
+  var top=r.grups.filter(function(g){return g.g})[0]||r.grups[0], max=r.grups[0].e||1;
+  mood('many','On va més diners és a «'+DESPESA.nom(top.g)+'»: '+euros(top.e)+'.');
+  if(anys.length>1)h+='<div class="anys" role="group" aria-label="Any">'+[''].concat(anys).map(function(y){
+    return '<button type="button" data-any="'+y+'" aria-pressed="'+(y===statY)+'">'+(y||'Tot')+'</button>'}).join('')+'</div>';
+  h+='<section class="card stat"><h2>'+euros(r.total)+'</h2><p class="hint">'+num(r.ex)+' exemplars'+(statY?' de les compres del '+statY:'')+' · '+(r.total/r.ex).toLocaleString('ca',{minimumFractionDigits:2,maximumFractionDigits:2})+' € de mitjana</p><ul class="bars">'+
+    r.grups.map(function(g){
+      var c=DESPESA.codi(g.g), pc=g.e/r.total*100;
+      return '<li><div class="bl"><span>'+(c?'<b>'+esc(c)+'</b> ':'')+esc(DESPESA.nom(g.g))+'</span><span class="be">'+euros(g.e)+'</span></div>'+
+        '<div class="bt" aria-hidden="true"><i style="width:'+(g.e/max*100).toFixed(1)+'%"></i></div>'+
+        '<div class="m">'+num(g.n)+(g.n===1?' exemplar':' exemplars')+' · '+(pc<1?'menys de l\'1':Math.round(pc))+' %</div></li>';
+    }).join('')+'</ul></section>';
+  var notes=[];
+  if(r.zero)notes.push(num(r.zero)+(r.zero===1?' llibre té':' llibres tenen')+' 0 exemplars al full i no sumen diners.');
+  if(r.sense)notes.push(num(r.sense)+(r.sense===1?' llibre no té':' llibres no tenen')+' preu i no hi '+(r.sense===1?'compta':'compten')+(r.pestanyes.length>4?', de '+r.pestanyes.length+' pestanyes':': '+r.pestanyes.join(', '))+'.');
+  out.innerHTML=h+notes.map(function(n){return '<p class="more">'+esc(n)+'</p>'}).join('');
+}
+out.addEventListener('click',function(e){
+  var y=e.target.closest('[data-any]');
+  if(y){statY=y.dataset.any;showStats();out.querySelector('[data-any="'+statY+'"]').focus({preventScroll:true});return}
+  if(e.target.closest('[data-surt]')){$('q').value='';search();$('statB').focus({preventScroll:true})}
+});
+function obreStats(){$('menu').hidden=true;$('q').value='';$('clr').classList.remove('show');screen('app');showStats();scrollTo(0,0)}
+$('statB').addEventListener('click',obreStats);
+$('mStat').addEventListener('click',function(){if(FULL&&SHEET)obreStats()});
 
 /* ---------- Escàner ---------- */
 var scanDlg=$('scanDlg'), video=$('cam'), stream=null, timer=null, scanId=0, zxr=null, zxHints=null, bd=null;
@@ -784,20 +832,20 @@ $('bf').addEventListener('submit',function(e){
 /* ---------- Mode de prova ---------- */
 function demoSheets(){
   return {names:['SAB1-26','SELPART1-26','ALTRES COMPRES','Llegenda'],grids:[
-    [['titol','autor','materia','ISBN','exemplars Sant Andreu','exemplars Bon Pastor'],
-     ['La plaça del Diamant','Rodoreda, Mercè','Novel·la','9788413035505','1','1'],
-     ['Jo confesso','Cabré, Jaume','Novel·la','9788475882208','1',''],
-     ['Canto jo i la muntanya balla','Sala, Irene','Novel·la','9788433915467','2','1'],
-     ['Permagel','Marçal, Eva Baltasar','Novel·la','9788412026405','1',''],
-     ['Tot el que hem perdut','Barceló, Marta','Novel·la','9788466431125','','1'],
-     ['Les veus del Pamano','Cabré, Jaume','Novel·la','9788497872010','1','1'],
-     ['Una pàtria','Neus Canyelles','Poesia','9788415954439','1','']],
-    [['Unitats','Signatura','Autor','Títol','ISBN','Editorial','Any publicació'],
-     ['2','N Gar','Gabriel García Márquez','Cien años de soledad','9788439738305','Random House','2023'],
-     ['1','N Bar','Maria Barbal','Pedra de tartera','9788475965673','Edicions de 1984','2019'],
-     ['1','N Sal','Joan Sales','Incerta glòria','9788497870443','Club Editor','2012'],
-     ['3','N Elh','Najat El Hachmi','El lunes nos querrán','9788423358373','Destino','2021'],
-     ['1','N Roi','Montserrat Roig','El temps de les cireres','9788418033575','Edicions 62','2021']],
+    [['titol','autor','materia','ISBN','exemplars Sant Andreu','exemplars Bon Pastor','preuExemplar'],
+     ['La plaça del Diamant','Rodoreda, Mercè','Novel·la','9788413035505','1','1','12,95'],
+     ['Jo confesso','Cabré, Jaume','Novel·la','9788475882208','1','','21,90'],
+     ['Canto jo i la muntanya balla','Sala, Irene','Novel·la','9788433915467','2','1','18,90'],
+     ['Permagel','Marçal, Eva Baltasar','Novel·la','9788412026405','1','','16,50'],
+     ['Tot el que hem perdut','Barceló, Marta','Novel·la','9788466431125','','1','19,95'],
+     ['Les veus del Pamano','Cabré, Jaume','Novel·la','9788497872010','1','1','22,00'],
+     ['Una pàtria','Neus Canyelles','Poesia','9788415954439','1','','14,00']],
+    [['Unitats','Signatura','Autor','Títol','ISBN','Editorial','Any publicació','Preu'],
+     ['2','N Gar','Gabriel García Márquez','Cien años de soledad','9788439738305','Random House','2023','24,90'],
+     ['1','N Bar','Maria Barbal','Pedra de tartera','9788475965673','Edicions de 1984','2019','18,00'],
+     ['1','N Sal','Joan Sales','Incerta glòria','9788497870443','Club Editor','2012','23,50'],
+     ['3','N Elh','Najat El Hachmi','El lunes nos querrán','9788423358373','Destino','2021','20,90'],
+     ['1','N Roi','Montserrat Roig','El temps de les cireres','9788418033575','Edicions 62','2021','17,95']],
     [['Compres puntuals'],['Títol','Autor','ISBN'],
      ['Solitud','Víctor Català','9788418033322'],
      ['La mort i la primavera','Mercè Rodoreda','9788475883137']],
