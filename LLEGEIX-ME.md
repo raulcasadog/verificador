@@ -13,7 +13,9 @@ No hi ha servidor ni Apps Script: és una web estàtica que parla directament am
 
 1. Obre la web i prem **Entra amb Google**.
 2. El primer cop prem **Tria'l del teu Drive** i toca el seu full (o **enganxa'n l'enllaç**: s'obre el selector amb aquell full ja marcat i només cal prémer *Selecciona*).
-3. Ja pot cercar o escanejar. La web recorda el full en aquell dispositiu fins que es tanca la sessió. En un altre dispositiu, s'ha de tornar a triar.
+3. Ja pot cercar o escanejar. Quan torna a entrar, aquí o en un altre dispositiu, la web troba sola el full que ja havia triat (si n'ha triat més d'un, els mostra perquè n'esculli un).
+
+A l'iPhone, l'iPad, Safari i Firefox, el selector s'obre a pantalla completa i després torna a la web, perquè aquests navegadors bloquegen les galetes que necessita el selector incrustat.
 
 Menú (botó amb el nom, a dalt a la dreta): **Canviar de full**, **Actualitza les dades**, **Com funciona**, **Tancar sessió**.
 
@@ -65,7 +67,7 @@ Menú → **Google Auth Platform** (abans es deia «Pantalla de consentiment d'O
 
 - Tipus: **Aplicació web**. Nom: `Web`.
 - **Orígens de JavaScript autoritzats:** `LA_TEVA_WEB` (sense barra final). Per provar-ho a l'ordinador, afegeix també `http://localhost:8000` i **treu-lo abans de publicar**.
-- URI de redirecció: cap.
+- **URI de redirecció autoritzats:** `LA_TEVA_WEB/` (**amb** barra final). El necessita el selector a pantalla completa de l'iPhone i Safari.
 - **Crea** i copia l'**ID de client** (acaba en `.apps.googleusercontent.com`).
 
 ### 5. Crea la clau d'API (per al selector de Drive)
@@ -119,6 +121,7 @@ Abans de fer-ho, **canvia també `privacitat.html`**, que ara diu que la web no 
 
 - **El selector o la finestra de Google surten en blanc:** pot ser que la llista de llocs permesos bloquegi alguna adreça de Google. A l'ordinador, prem F12 → *Consola* i copia el missatge que digui «Content Security Policy».
 - **«Error 400: redirect_uri_mismatch» o «origin_mismatch»:** l'adreça de la web no és exactament a *Orígens de JavaScript autoritzats* (compte amb `www.` i la barra final).
+- **A l'iPhone surt «redirect_uri_mismatch» en triar el full:** falta `LA_TEVA_WEB/`, amb la barra final, a *URI de redirecció autoritzats* del client OAuth.
 - **El selector diu que la clau no és vàlida:** a la clau d'API hi falta `https://docs.google.com/*`, o la Google Picker API no està activada.
 - **Tria el full però diu «No puc obrir»:** el número de projecte (`APP_ID`) no és del mateix projecte que el client OAuth.
 - **«Aquesta aplicació no està verificada»:** l'app encara està en mode *Prova*. Publica-la (pas 3.6).

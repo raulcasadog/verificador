@@ -159,6 +159,8 @@ function showWelcome(msg){
 }
 function showPick(msg){
   screen('pick');$('sMsg').textContent=msg||'';$('pBack').hidden=!FULL;
+  showGranted([]);
+  if(!DEMO&&tokenOk())findGranted().then(showGranted);
   mood(msg?'no':'',msg?'Ai, aquest full no el puc obrir.':'Ara tria el full on apuntes les compres.');
 }
 $('meBtn').addEventListener('click',function(e){
@@ -299,9 +301,9 @@ function login(){
       USER={name:u.given_name||u.name||u.email,full:u.name||'',email:u.email||'',sub:u.sub,pic:u.picture||''};
       lsSet(LSU,JSON.stringify(USER));showUser();
       return findSaved();
-    }).then(function(f){
+    }).then(function(f){return f?[f]:findGranted()}).then(function(l){
       b.disabled=false;
-      if(f)useSheet(f.id,f.name,false);else showPick();
+      if(l.length===1)useSheet(l[0].id,l[0].name,false);else showPick();
     }).catch(fail);
   },fail);
 }
@@ -312,6 +314,19 @@ function findSaved(){
     fields:'files(id,name)',pageSize:5,orderBy:'modifiedTime desc',supportsAllDrives:'true',includeItemsFromAllDrives:'true'}))
     .then(function(j){return (j.files&&j.files[0])||null}).catch(function(){return null});
 }
+/* Fulls que la persona ja havia triat, en aquest dispositiu o en un altre: amb drive.file, Google només llista aquests. */
+function findGranted(){
+  return api('GET',DRIVE+'?'+qs({q:"trashed=false and mimeType='"+MIME+"'",fields:'files(id,name)',pageSize:10,
+    orderBy:'modifiedTime desc',supportsAllDrives:'true',includeItemsFromAllDrives:'true'}))
+    .then(function(j){return j.files||[]}).catch(function(){return []});
+}
+function showGranted(l){
+  $('gr').hidden=!l.length;
+  $('grL').innerHTML=l.map(function(f){return '<button type="button" class="gr-b" data-gr="'+esc(f.id)+'">'+esc(f.name)+'</button>'}).join('');
+}
+$('grL').addEventListener('click',function(e){
+  var b=e.target.closest('[data-gr]');if(b)useSheet(b.getAttribute('data-gr'),b.textContent,true);
+});
 function rememberSheet(id,oldId){
   if(DEMO||!WRITE)return;
   var set={},unset={};set[propKey()]='1';unset[propKey()]=null;
@@ -367,7 +382,55 @@ function onPick(data){
   var d=data[P.Response.DOCUMENTS][0];
   useSheet(d[P.Document.ID],d[P.Document.NAME],true);
 }
-$('pBtn').addEventListener('click',function(){openPicker('')});
+/* El selector incrustat necessita galetes de tercers, que Safari, Firefox i tots els navegadors de l'iPhone bloquegen.
+   Allà s'obre el selector de Google a pantalla completa i Google torna aquí amb el full triat.
+   https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker */
+var UA=navigator.userAgent;
+var FULLPAGE=/iP(hone|ad|od)/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1)||!/Chrome\//.test(UA);
+var SSP='ai-tria';
+function openFullPicker(fileId){
+  if(DEMO){openD($('fakePick'));return}
+  var a=new Uint8Array(16);crypto.getRandomValues(a);
+  var state=Array.prototype.map.call(a,function(x){return ('0'+x.toString(16)).slice(-2)}).join('');
+  ss(SSP,state);
+  var o={client_id:CONFIG.CLIENT_ID,redirect_uri:location.origin+'/',response_type:'token',scope:DRIVE_FILE,
+    prompt:'consent',trigger_onepick:'true',mimetypes:MIME,state:state,hl:'ca'};
+  if(USER&&USER.email)o.login_hint=USER.email;
+  if(fileId)o.file_ids=fileId;
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+qs(o));
+}
+/* Resposta de Google després del selector a pantalla completa. Es treu de l'adreça de seguida, perquè porta el permís temporal. */
+function pickReturn(){
+  var q=new URLSearchParams(location.search), h=new URLSearchParams(location.hash.slice(1));
+  var g=function(k){return h.get(k)||q.get(k)||''};
+  if(!g('state')||!(g('access_token')||g('error')))return null;
+  history.replaceState(null,'',location.pathname);
+  var want=null;try{want=sessionStorage.getItem(SSP)}catch(e){}
+  ss(SSP,null);
+  if(!want||want!==g('state'))return null;
+  return {token:g('access_token'),exp:+g('expires_in')||3600,scope:g('scope'),id:g('picked_file_ids').split(',')[0],error:g('error')};
+}
+function finishPick(r){
+  showUser();showPick();
+  var fail=function(m){$('sMsg').textContent=m;mood('no','Uf, no ha anat bé.')};
+  if(r.error||!r.token){fail(r.error==='access_denied'?'No has triat cap full. Torna-ho a provar quan vulguis.':'Google no ha pogut obrir el selector ('+(r.error||'error')+').');return}
+  var prev=[TOK,TOKEXP];
+  TOK=r.token;TOKEXP=Date.now()+r.exp*1000;
+  api('GET','https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)').then(function(a){
+    var mail=(a.user&&a.user.emailAddress)||'';
+    if(mail&&USER.email&&mail.toLowerCase()!==USER.email.toLowerCase()){
+      TOK=prev[0];TOKEXP=prev[1];
+      fail('Has triat el full amb el compte '+mail+', però aquí has entrat amb '+USER.email+'. Fes servir el mateix compte.');return;
+    }
+    ss('ai-tok',JSON.stringify({t:TOK,e:TOKEXP}));
+    if(r.id){useSheet(r.id,'',true);return}
+    return findGranted().then(function(l){showGranted(l);if(!l.length)fail('Google no ha dit quin full has triat. Torna-ho a provar.')});
+  }).catch(function(e){fail(e.message)});
+}
+function pick(fileId){if(FULLPAGE)openFullPicker(fileId);else openPicker(fileId)}
+$('pBtn').addEventListener('click',function(){pick('')});
+$('pFull').hidden=FULLPAGE||DEMO;
+$('pFull').addEventListener('click',function(){openFullPicker('')});
 $('pasteT').addEventListener('click',function(){var f=$('pf');f.hidden=!f.hidden;this.setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden)$('sheetIn').focus()});
 function idOf(s){var m=String(s).match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/)||String(s).trim().match(/^([a-zA-Z0-9_-]{20,})$/);return m?m[1]:''}
 $('pf').addEventListener('submit',function(e){
@@ -375,7 +438,9 @@ $('pf').addEventListener('submit',function(e){
   var v=$('sheetIn').value, id=idOf(v);
   if(!id){$('sMsg').textContent='Això no sembla un enllaç de Google Sheets.';return}
   if(/rtpof=true/.test(v)){$('sMsg').textContent='Aquest enllaç és d\'un Excel (.xlsx) obert a Google. Primer fes Fitxer → Desa com a Fulls de càlcul de Google i enganxa l\'enllaç de la còpia nova.';return}
-  openPicker(id);
+  /* Si la persona ja havia triat aquest full, no cal tornar a passar pel selector. */
+  if(!DEMO&&tokenOk())api('GET',SHEETS+encodeURIComponent(id)+'?fields=properties.title').then(function(m){useSheet(id,m.properties.title,true)},function(){pick(id)});
+  else pick(id);
 });
 document.querySelector('#fakePick .fp').addEventListener('click',function(e){
   var b=e.target.closest('[data-fp]');if(!b)return;
@@ -759,7 +824,9 @@ document.querySelectorAll('[data-escriure]').forEach(function(x){x.hidden=!WRITE
 document.querySelectorAll('[data-consulta]').forEach(function(x){x.hidden=WRITE});
 initGis();
 USER=lsJson(LSU);FULL=lsJson(LSF);
-if(USER&&FULL&&FULL.id){start(false)}
+var back=DEMO?null:pickReturn();
+if(USER&&back)finishPick(back);
+else if(USER&&FULL&&FULL.id){start(false)}
 else if(USER){showUser();showPick()}
 else showWelcome();
 })();

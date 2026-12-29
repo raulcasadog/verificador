@@ -180,6 +180,9 @@ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row>*{flex:1 1 200px}
 .row .buy{flex:0 0 auto}
+.gr{margin:0 0 16px}
+.gr p{font-size:14px;margin:0 0 8px}
+.gr-b{display:block;width:100%;margin:0 0 8px;padding:12px 16px;min-height:44px;border:1px solid var(--accent);border-radius:12px;background:none;color:var(--accent);font:inherit;font-weight:600;overflow-wrap:anywhere}
 .err{color:var(--no);font-size:14px}
 
 footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--sep);font-size:12px;line-height:1.8;color:var(--ink-faint);text-align:center;overflow-wrap:anywhere}
@@ -390,6 +393,7 @@ footer a{color:var(--accent);text-decoration:none}
 <section id="pick" class="card" hidden>
 <h2>Tria el teu full</h2>
 <p class="lead">Busca'l al teu Drive i toca'l. Només s'ha de fer el primer cop.</p>
+<div id="gr" class="gr" hidden><p>Ja n'havies triat:</p><div id="grL"></div></div>
 <button type="button" class="buy big" id="pBtn">Tria'l del teu Drive</button>
 <div><button type="button" class="link-btn" id="pasteT" aria-expanded="false" aria-controls="pf">o enganxa'n l'enllaç</button></div>
 <form id="pf" class="row" autocomplete="off" hidden>
@@ -397,6 +401,7 @@ footer a{color:var(--accent);text-decoration:none}
 <button type="submit" class="buy">Continua</button>
 </form>
 <p id="sMsg" class="err" aria-live="polite"></p>
+<div><button type="button" class="link-btn" id="pFull" hidden>El selector no s'obre bé? Prova'l a pantalla completa</button></div>
 <button type="button" class="link-btn" id="pBack" hidden>Torna al cercador</button>
 <button type="button" class="help" data-guide>El tens en Excel? Mira com passar-lo a Google</button>
 </section>
@@ -464,7 +469,7 @@ footer a{color:var(--accent);text-decoration:none}
 <ol class="steps">
 <li><div><b>Puja l'Excel a Google Drive</b><p>Si el tens a l'ordinador, entra a <code>drive.google.com</code> i prem <code>+ Nou</code> → <code>Pujada de fitxers</code>. Si ja és un full de Google, passa al pas 3.</p></div></li>
 <li><div><b>Converteix-lo en full de Google</b><p>Obre'l des de Drive. Si al costat del nom hi posa <code>.XLSX</code>, ves a <code>Fitxer</code> → <code>Desa com a Fulls de càlcul de Google</code>. Se'n crea una còpia nova: treballa sempre amb aquesta.</p></div></li>
-<li><div><b>Entra amb Google i tria'l</b><p>Prem <code>Entra amb Google</code>, després <code>Tria'l del teu Drive</code> i toca el full. Si el tens obert, també en pots enganxar l'enllaç. <span data-consulta>La web se'n recordarà en aquest dispositiu fins que tanquis la sessió.</span><span data-escriure hidden>La web se'n recordarà, també a l'ordinador o a un altre mòbil.</span></p></div></li>
+<li><div><b>Entra amb Google i tria'l</b><p>Prem <code>Entra amb Google</code>, després <code>Tria'l del teu Drive</code> i toca el full. Si el tens obert, també en pots enganxar l'enllaç. <span data-consulta>Quan entris amb el mateix compte en un altre dispositiu, ja el trobarà.</span><span data-escriure hidden>La web se'n recordarà, també a l'ordinador o a un altre mòbil.</span></p></div></li>
 </ol>
 <p class="why">La web només pot obrir el full que tries, cap altre fitxer del teu Drive. <span data-consulta>Només el consulta: no hi canvia ni hi afegeix res.</span><span data-escriure hidden>El botó "El compro" hi afegeix files a una pestanya nova, <code>COMPRES WEB</code>, i no toca res més.</span> Si un company fa servir el mateix full, comparteix-l'hi des de Google Drive i que el triï ell també.</p>
 <div class="acts"><button type="submit" class="buy">Entesos</button></div>
