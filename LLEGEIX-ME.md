@@ -6,6 +6,7 @@ Fitxers (s'han de pujar **tots**, a la mateixa carpeta):
 - `materies.js`: també respon «@ai psicologia» al cercador amb el número de la matèria. Conté la llista curta de matèries (de la columna «Signatura», «Topogràfic» o «CDU»; si no n'hi ha, de la columna «Matèria»). Redactada per a aquesta web: no hi copieu taules oficials
 - `estadistiques.js`: despesa per matèria (preu × exemplars). Fa servir la columna «Preu», «PVP» o «preuExemplar» (amb IVA si n'hi ha dues) i «Unitats» o «exemplars…». Les files amb 0 exemplars no sumen; les pestanyes sense preu s'avisen a sota de la gràfica. S'obre amb el botó sota el cercador, amb el menú o escrivint «@ai despesa». Tocar una matèria en mostra els llibres, amb l'any triat.
 - `edicions.js`: llibres repetits (mateix ISBN), edicions en altres llengües i altres edicions. Tot es dedueix del full: autor, títol (amb una llista de paraules equivalents en català, castellà, anglès i una mica de francès) i llengua (signatura, «traducció de…», paraules del títol, editorial). Si un títol canvia molt en traduir-lo, no el lliga; si dubta, diu «probable» o «potser». S'obre amb «Què tinc repetit?», amb el menú o escrivint «@ai repetits». A «Mateix ISBN» suma el que han costat els repetits (sense la primera compra); si una fila no té preu, agafa el d'una altra del mateix ISBN.
+- Llibres que no són al full (`compara` a `edicions.js` i `cataleg` a `app.js`): si escrius un títol, el compara amb els del full. Si és un ISBN, demana el títol i l'autor a Google Books (només hi envia l'ISBN) i fa la mateixa comparació. Sense la Books API activada, o si no respon, l'Ai diu que no ho ha pogut mirar.
 - `escaner.js`: el lector de codis de barres · `lector.js`: el segon lector, per a codis desenfocats · `lletra.woff2` i `lletra-ext.woff2`: la lletra
 - `privacitat.html`: privadesa i galetes · `llicencies/`: llicències de l'escàner i de la lletra
 
@@ -49,7 +50,7 @@ Apunta l'adreça final (a partir d'ara, **LA_TEVA_WEB**, per exemple `https://ll
 
 1. Entra a <https://console.cloud.google.com> amb el compte que vulguis que en sigui el propietari.
 2. Selector de projectes (a dalt) → **Projecte nou** → nom: `Verificador Ai` → **Crea**.
-3. **API i serveis → Biblioteca**. Cerca i **activa** aquestes tres: **Google Sheets API**, **Google Drive API** i **Google Picker API**.
+3. **API i serveis → Biblioteca**. Cerca i **activa** aquestes quatre: **Google Sheets API**, **Google Drive API**, **Google Picker API** i **Books API**.
 
 ### 3. Configura la pantalla de consentiment (Google Auth Platform)
 
@@ -77,7 +78,7 @@ Menú → **Google Auth Platform** (abans es deia «Pantalla de consentiment d'O
 **API i serveis → Credencials → Crea credencials → Clau d'API**. Després, **edita-la**:
 
 - *Restriccions d'aplicació:* **Llocs web** → afegeix `LA_TEVA_WEB/*` i `https://docs.google.com/*` (sense aquesta segona, el selector falla).
-- *Restriccions d'API:* només **Google Picker API**.
+- *Restriccions d'API:* només **Google Picker API** i **Books API**.
 - Copia la clau.
 
 ### 6. Busca el número del projecte

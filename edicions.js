@@ -49,7 +49,7 @@ var EDICIONS=(function(){
       var w=function(s){return (s||'').replace(/[^a-z]+/g,' ').trim().split(' ').filter(function(z){return z&&!/^(de|del|la|van|von|el|al|i|y|da|di|le)$/.test(z)})};
       if(p.length>1){c=w(p[0]);n=w(p[1])}
       else{n=w(x);c=n.length>1?n.slice(1):n;n=n.length>1?n.slice(0,1):[]}
-      return c.length?{c:c,n:n[0]?n[0].charAt(0):''}:null;
+      return c.length?{c:c,n:n[0]?n[0].charAt(0):'',nom:n[0]||''}:null;
     }).filter(Boolean);
   }
   function so(c){return c.replace(/y/g,'i').replace(/w/g,'v').replace(/(.)\1/g,'$1').replace(/h/g,'').replace(/k/g,'c').replace(/ts/g,'s')}
@@ -208,7 +208,35 @@ var EDICIONS=(function(){
       obres.push(o);
     });
     obres.sort(function(a,b){return b.segur-a.segur});
-    return {repetits:L.filter(function(l){return l.d&&l.f.length>1}),
+    /* Un llibre que no és al full: hi ha la mateixa obra en una altra llengua o edició?
+       q: {t:títol, a:autor, ll:llengua} d'un catàleg, o només {t} amb el que ha escrit la persona, que pot portar l'autor al costat. */
+    var compara=function(q){
+      var ll=q.ll||deText(q.t)||deText(q.t,true), r=[], segur=true, autor=[];
+      var posa=function(l,v){if(v<2)segur=false;(l.ob?l.ob.l:[l]).forEach(function(x){if(r.indexOf(x)<0)r.push(x)});if(l.ob&&!l.ob.segur)segur=false};
+      var val=function(l){return !/^(CD|DVD)$/.test(l.g)};
+      if(q.a){
+        var T=titols(q.t), vist={};
+        autors(q.a).forEach(function(a){a.c.forEach(function(c){(C[so(c)+'|'+a.n]||[]).forEach(function(l){
+          if(vist[l.i]||!val(l))return;vist[l.i]=1;
+          var v=l.g!=='C'&&mateix(T,tit(l))?2:!ll||!l.ll||ll!==l.ll?traduit(T,tit(l)):0;
+          if(v)posa(l,v);
+          else if(a.nom.length>1&&l.f.some(function(b){return autors(b.a).some(function(z){return z.nom===a.nom&&so(z.c[0])===so(a.c[0])})}))autor.push(l);
+        })})});
+      }else{
+        var w=pla(q.t).replace(/[^a-z0-9]+/g,' ').trim().split(' '), memo={};
+        L.forEach(function(l){
+          if(!val(l))return;
+          var au=' '+pla(l.f[0].a).replace(/[^a-z0-9]+/g,' ')+' ';
+          var resta=w.filter(function(x){return x.length<3||BUIDES[x]||au.indexOf(' '+x+' ')<0}), k=resta.join(' ');
+          var T=memo[k]||(memo[k]=titols(k)), v=T.length?traduit(T,tit(l)):0;
+          /* Sense autor, només si tot el títol encaixa i no és d'una sola paraula */
+          if(v&&(resta.length<w.length||(v===2&&T[0].p.length>1)))posa(l,v);
+        });
+      }
+      /* autor: altres llibres seus que hi ha al full, per si el títol traduït no s'assembla gens */
+      return {l:r,ll:ll,segur:segur,autor:autor};
+    };
+    return {compara:compara,repetits:L.filter(function(l){return l.d&&l.f.length>1}),
       llengues:obres.filter(function(o){return o.llengues.length>1}),
       edicions:obres.filter(function(o){return o.llengues.length<2})};
   }
