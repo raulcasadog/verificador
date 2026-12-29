@@ -718,14 +718,25 @@ function showDups(){
   var plens=DUPM.filter(function(m){return DUPS&&DUPS[m[0]].length});
   if(!plens.length){mood('yes','No hi trobo res repetit!');out.innerHTML=h+'<div class="verdict dups"><p>Cap llibre del full no surt repetit ni en més d\'una llengua.</p></div>';return}
   var m=plens.filter(function(x){return x[0]===dupT})[0]||plens[0], l=DUPS[m[0]];dupT=m[0];
-  mood('many',dupT==='repetits'?'N\'hi ha '+num(l.length)+' que surten més d\'un cop.':dupT==='llengues'?'En tinc '+num(l.length)+' en més d\'una llengua.':'En tinc '+num(l.length)+' amb més d\'un ISBN.');
+  var cost='', diners=null;
+  if(dupT==='repetits'){
+    /* Primer els que surten més cars; al final, els que no tenen preu */
+    diners=l.map(function(x){return {x:x,e:DESPESA.repetit(x.f)}}).sort(function(a,b){return (b.e==null?-1:b.e)-(a.e==null?-1:a.e)});
+    l=diners.map(function(d){return d.x});
+    var amb=diners.filter(function(d){return d.e>0}), sense=diners.filter(function(d){return d.e==null}).length, zero=l.length-amb.length-sense;
+    var total=amb.reduce(function(s,d){return s+d.e},0);
+    if(amb.length)cost='<section class="card stat"><h2>'+euros(total)+'</h2><p class="hint">'+(sense?'com a mínim, ':'')+'en '+num(amb.length)+(amb.length===1?' llibre repetit':' llibres repetits')+'. La primera compra de cada llibre no hi compta.</p>'+
+      (sense?'<p class="hint">'+num(sense)+(sense===1?' més no té':' més no tenen')+' preu al full i no se sap què '+(sense===1?'ha':'han')+' costat.</p>':'')+
+      (zero?'<p class="hint">'+num(zero)+(zero===1?' més no suma':' més no sumen')+' diners: els altres apunts consten amb 0 exemplars.</p>':'')+'</section>';
+  }
+  mood('many',dupT==='repetits'?(total?'En repetits hi han anat '+euros(total)+'.':'N\'hi ha '+num(l.length)+' que surten més d\'un cop.'):dupT==='llengues'?'En tinc '+num(l.length)+' en més d\'una llengua.':'En tinc '+num(l.length)+' amb més d\'un ISBN.');
   shown=l.map(function(x){return dupT==='repetits'?x.f[0]:x.l[0].f[0]});
   out.innerHTML=h+'<div class="anys dups" role="group" aria-label="Què vols veure">'+plens.map(function(x){
-      return '<button type="button" data-dup="'+x[0]+'" aria-pressed="'+(x===m)+'">'+x[1]+' <small>'+num(DUPS[x[0]].length)+'</small></button>'}).join('')+'</div><p class="hint">'+esc(m[2])+'</p>'+
+      return '<button type="button" data-dup="'+x[0]+'" aria-pressed="'+(x===m)+'">'+x[1]+' <small>'+num(DUPS[x[0]].length)+'</small></button>'}).join('')+'</div><p class="hint">'+esc(m[2])+'</p>'+cost+
     '<ul class="res tap">'+l.map(function(x,i){
       var b=shown[i], net=function(t){return esc(String(t||'(sense títol)').split(' / ')[0].trim())};
       return '<li><div class="l"><div class="t"><button type="button" class="pick" data-i="'+i+'">'+net(b.t)+'</button></div>'+(b.a?'<div class="a">'+esc(b.a)+'</div>':'')+
-        (dupT==='repetits'?'<div class="m">'+esc(llocs(x.f))+'</div>':
+        (dupT==='repetits'?'<div class="m">'+esc(llocs(x.f))+'</div>'+(diners[i].e?'<div class="tags"><span>'+diners[i].e.toLocaleString('ca',{minimumFractionDigits:2,maximumFractionDigits:2})+' € de més</span></div>':''):
           '<ul class="ob">'+x.l.map(function(y){return '<li>'+(dupT==='llengues'?'<b>'+esc(EDICIONS.nom(y.ll)||'?')+'</b> '+net(y.f[0].t):'ISBN '+esc(y.d||y.f[0].i||'—'))+'<span class="m">'+esc(llocs(y.f))+'</span></li>'}).join('')+'</ul>')+
         (x.segur===false?'<div class="tags"><span>Probable</span></div>':'')+'</div></li>';
     }).join('')+'</ul>';
