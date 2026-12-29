@@ -17,6 +17,8 @@ function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function norm(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
 function digits(s){return String(s==null?'':s).toUpperCase().replace(/[^0-9X]/g,'')}
+/* La cel·la pot portar text al costat, com «9788413035505 (volum 2)»: només compta l'ISBN */
+function isbnDe(s){var m=String(s==null?'':s).match(/97[89](?:[\s-]?\d){10}(?!\d)/);return m?digits(m[0]):digits(s)}
 function isbn13(d){if(d.length===10){var b='978'+d.slice(0,9),s=0;for(var i=0;i<12;i++)s+=(+b[i])*(i%2?3:1);return b+((10-s%10)%10)}return d}
 var aiEl=$('ai'), bub=$('bub'), aiT;
 var lastMood=['',''], tickling=false;
@@ -187,9 +189,9 @@ function ingest(json,fromLocal){
   var d=typeof json==='string'?JSON.parse(json):json;
   DATA=d;
   books=d.rows.map(function(r){
-    var sh=d.sheets[r[0]], dd=digits(r[3]);
+    var sh=d.sheets[r[0]], dd=isbnDe(r[3]);
     var ex=sh.ex.map(function(h,j){return [h,r[4][j]]}).filter(function(e){return e[1]!==''&&e[1]!=null});
-    return {t:r[1],a:r[2],i:String(r[3]).replace(/^ISBN\s*-?\s*/i,''),y:r[7]||'',e:r[8]||'',d:dd.length>=10?isbn13(dd):dd,s:sh.n,k:sh.k,ex:ex,qui:r[5]||'',
+    return {t:r[1],a:r[2],i:String(r[3]).replace(/^ISBN\s*-?\s*/i,''),y:r[7]||'',e:r[8]||'',d:dd.length>=10?isbn13(dd):dd,s:sh.n,k:sh.k,sig:r[9]||'',v:(String(r[3]).match(/\(.*\)/)||[''])[0],ex:ex,qui:r[5]||'',
       h:norm(r[1]+' '+r[2]+' '+r[3]+' '+(r[6]||'')+' '+sh.n),m:MATERIES.de(r[9],r[10]),sg:!!r[9],
       g:DESPESA.grup(r[9],r[10]),p:DESPESA.numero(r[11]),u:r[12]==null?1:r[12],yc:DESPESA.any(sh.n)};
   });
@@ -197,9 +199,12 @@ function ingest(json,fromLocal){
   var perIsbn={}, grupIsbn={};
   books.forEach(function(b){if(b.m&&b.d.length>=10&&(b.sg||!perIsbn[b.d]))perIsbn[b.d]=b.m;if(b.g&&b.d.length>=10&&(b.sg||!grupIsbn[b.d]))grupIsbn[b.d]=b.g});
   books.forEach(function(b){if(!b.sg&&perIsbn[b.d])b.m=perIsbn[b.d];if(!b.g)b.g=grupIsbn[b.d]||'';b.mw=b.m?' '+norm(b.m.w)+' ':''});
+  DUPS=EDICIONS.analitza(books);
   setStatus(fromLocal?'actualitzant…':'');
   $('statB').hidden=!books.some(function(b){return !isNaN(b.p)});
+  $('dupB').hidden=!(DUPS.repetits.length||DUPS.llengues.length||DUPS.edicions.length);
   if(statOn){showStats();return}
+  if(dupOn&&!picked){showDups();return}
   if(!$('q').value.trim())mood('','Hola! Soc l\'Ai. Quin llibre busquem?');
   else{var p=picked;search();if(p)confirmBook(p)}
 }
@@ -341,7 +346,7 @@ function rememberSheet(id,oldId){
 function logout(){
   if(SHEET)lsDel(lsData());
   lsDel(LSU);lsDel(LSF);lsDel(LSK);dropToken();
-  FULL=null;SHEET='';books=[];statOn=false;DATA=null;out.innerHTML='';$('q').value='';
+  FULL=null;SHEET='';books=[];statOn=dupOn=false;DATA=null;out.innerHTML='';$('q').value='';
   showUser();showWelcome();
 }
 $('gIn').addEventListener('click',login);
@@ -462,7 +467,7 @@ function useSheet(id,name,isNew){
   start(true);
 }
 function start(canAsk){
-  SHEET=FULL.id;books=[];statOn=false;$('statB').hidden=true;DATA=null;out.innerHTML='';
+  SHEET=FULL.id;books=[];statOn=dupOn=false;$('statB').hidden=$('dupB').hidden=true;DATA=null;out.innerHTML='';
   showUser();screen('app');
   var saved=lsGet(lsData());
   if(saved){try{ingest(saved,tokenOk())}catch(e){}}
@@ -520,15 +525,40 @@ function aladi(h){
   if(h.d&&h.d.length>=10)return base+'i&searcharg='+encodeURIComponent(h.d);
   return base+'t&searcharg='+encodeURIComponent(h.t||'');
 }
+/* Etiquetes d'un llibre: repetit, també en una altra llengua o en una altra edició */
+function altres(h){
+  var r={ll:[],ed:[],segur:true};
+  if(h.l&&h.l.ob){r.segur=h.l.ob.segur;h.l.ob.l.forEach(function(x){if(x!==h.l)(x.ll&&h.l.ll&&x.ll!==h.l.ll?r.ll:r.ed).push(x)})}
+  return r;
+}
+function llista(n){return n.length>1?n.slice(0,-1).join(', ')+' i '+n[n.length-1]:n[0]||''}
+function enLlengues(a){return llista(a.ll.map(function(x){return EDICIONS.nom(x.ll)}).filter(function(n,i,t){return t.indexOf(n)===i}))}
+function tags(h){
+  var a=altres(h), t=[];
+  if(h.l&&h.l.d&&h.l.f.length>1)t.push('Repetit: surt '+h.l.f.length+' vegades');
+  if(a.ll.length)t.push((a.segur?'També en ':'Potser també en ')+enLlengues(a));
+  if(a.ed.length)t.push('Una altra edició');
+  return t.length?'<div class="tags">'+t.map(function(x){return '<span>'+esc(x)+'</span>'}).join('')+'</div>':'';
+}
 function rows(list,tap){
   return '<ul class="res'+(tap?' tap':'')+'">'+list.map(function(h,i){
     var where=h.k==='Altres'?h.s:h.k==='WEB'?'Web':h.k+' · '+h.s;
     var ex=exText(h);
     var meta=[h.e,h.y,h.i?'ISBN '+h.i:''].filter(Boolean).join(' · ');
     var t=esc(h.t||'(sense títol)');
-    return '<li><div class="l"><div class="t">'+(tap?'<button type="button" class="pick" data-i="'+i+'">'+t+'</button>':t)+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+(h.m?'<div class="m mat">'+esc(h.m.t)+'</div>':'')+'</div>'+
+    return '<li><div class="l"><div class="t">'+(tap?'<button type="button" class="pick" data-i="'+i+'">'+t+'</button>':t)+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+(h.m?'<div class="m mat">'+esc(h.m.t)+'</div>':'')+(tap?tags(h):'')+'</div>'+
       '<div class="r"><b>'+esc(where)+'</b>'+(ex?'<br>'+esc(ex):'')+(h.qui?'<br>'+esc(h.qui):'')+'<br><a href="'+esc(aladi(h))+'" target="_blank" rel="noopener">Aladí ↗</a></div></li>';
   }).join('')+'</ul>';
+}
+/* Sota d'un llibre confirmat: les altres edicions de la mateixa obra */
+function germans(h){
+  var a=altres(h), files=function(l){return l.reduce(function(r,x){return r.concat(x.f)},[])};
+  var perLl={}, out='';
+  a.ll.forEach(function(x){(perLl[x.ll]=perLl[x.ll]||[]).push(x)});
+  Object.keys(perLl).forEach(function(c){out+='<h2 class="sec">'+(a.segur?'També el tens en ':'Potser també el tens en ')+esc(EDICIONS.nom(c))+'</h2>'+rows(files(perLl[c]))});
+  if(a.ed.length)out+='<h2 class="sec">Mateix títol amb un altre ISBN</h2>'+rows(files(a.ed))+'<p class="more">Pot ser una altra edició o un altre volum.</p>';
+  if(a.ll.length&&!a.segur)out+='<p class="more">Ho dedueixo de l\'autor i del títol: comprova-ho.</p>';
+  return out;
 }
 function bought(hits,extra){
   mood('yes','Ja el tens! Surt a '+hits[0].s+(hits.length>1?' i '+(hits.length-1)+' lloc'+(hits.length>2?'s':'')+' més':'')+'.');
@@ -540,12 +570,13 @@ function confirmBook(b){
   if(!hits.length)return false;
   clearTimeout(tm);picked=b;
   out.innerHTML='<button type="button" class="link-btn back">‹ Torna als resultats</button>'+
-    bought(hits,b.d.length>=10?'':' Aquesta fila no té ISBN: comprova que sigui la mateixa edició.')+rows(hits);
+    bought(hits,b.d.length>=10?'':' Aquesta fila no té ISBN: comprova que sigui la mateixa edició.')+rows(hits)+germans(b);
   return true;
 }
 /* «@ai psicologia»: l'Ai diu el número de la matèria */
 function askAi(q){
   if(/^(estad|despes|gast|diners|quant.*gast)/.test(norm(q))){showStats();return}
+  if(/^(repeti|duplica|altres lleng)/.test(norm(q))){showDups();return}
   if(!q){out.innerHTML='';mood('','Digues-me una matèria i et diré el número. Per exemple: @ai cuina');return}
   var r=MATERIES.pregunta(q);
   if(!r.length){
@@ -560,7 +591,7 @@ function askAi(q){
   }).join('')+'</ul><p class="more">Són números generals. Els llibres infantils porten una «I» al davant.</p>';
 }
 function search(){
-  picked=null;statOn=false;
+  picked=null;statOn=dupOn=false;
   var raw=$('q').value.trim();
   $('clr').classList.toggle('show',!!raw);
   if(raw.charAt(0)==='@'){askAi(raw.replace(/^@\s*(ai?(?![a-zà-ú]))?[\s:,]*/i,''));return}
@@ -588,7 +619,7 @@ function search(){
     return;
   }
   shown=hits.slice(0,100);
-  if(asIsbn){out.innerHTML=bought(hits)+rows(shown);return}
+  if(asIsbn){out.innerHTML=bought(hits)+rows(shown)+germans(hits[0]);return}
   mood('many',nomesMat?'D\'aquesta matèria en tinc '+hits.length+'.':hits.length===1?'N\'he trobat un! És aquest?':'N\'he trobat '+hits.length+'. Mira si és algun d\'aquests.');
   out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>'+(hits.length===1?'1 coincidència':hits.length+' coincidències')+'</span><p>'+(nomesMat?'Cap coincideix pel títol ni per l\'autor: són llibres d\'aquesta matèria.':hits.length===1?'Toca\'l si és el que busques.':'Toca el que busques per confirmar-lo.')+'</p></div>'+
     rows(shown,true)+(hits.length>shown.length?'<p class="more">Es mostren els primers '+shown.length+'. Afina la cerca.</p>':'');
@@ -600,7 +631,7 @@ out.addEventListener('click',function(e){
     var y=scrollY;
     if(confirmBook(shown[+p.dataset.i])){listY=y;scrollTo(0,0);out.querySelector('.back').focus({preventScroll:true})}
   }else if(e.target.closest('.back:not([data-surt])')){
-    var i=shown.indexOf(picked);search();scrollTo(0,listY);
+    var i=shown.indexOf(picked);if(dupOn)showDups();else search();scrollTo(0,listY);
     var el=out.querySelector('.pick[data-i="'+i+'"]');if(el)el.focus({preventScroll:true});
   }
 });
@@ -613,7 +644,7 @@ var statOn=false, statY='';
 function euros(n){return Math.round(n).toLocaleString('ca',{useGrouping:'always'})+' €'}
 function num(n){return n.toLocaleString('ca',{useGrouping:'always'})}
 function showStats(){
-  clearTimeout(tm);statOn=true;picked=null;
+  clearTimeout(tm);statOn=true;dupOn=false;picked=null;
   var anys=[];
   books.forEach(function(b){if(b.yc&&!isNaN(b.p)&&anys.indexOf(b.yc)<0)anys.push(b.yc)});
   anys.sort();
@@ -649,6 +680,38 @@ out.addEventListener('click',function(e){
 function obreStats(){$('menu').hidden=true;$('q').value='';$('clr').classList.remove('show');screen('app');showStats();scrollTo(0,0)}
 $('statB').addEventListener('click',obreStats);
 $('mStat').addEventListener('click',function(){if(FULL&&SHEET)obreStats()});
+
+/* ---------- Repetits i altres llengües ---------- */
+var dupOn=false, dupT='', DUPS=null;
+var DUPM=[['llengues','Altres llengües','La mateixa obra en més d\'una llengua. Ho dedueixo de l\'autor i del títol: si el títol canvia molt en traduir-lo, se m\'escapa.'],
+  ['repetits','Mateix ISBN','El mateix llibre apuntat més d\'una vegada al full.'],
+  ['edicions','Altres edicions','Mateix autor, títol i llengua, però amb un altre ISBN. Pot ser una altra edició o un altre volum.']];
+function llocs(f){return llista(f.map(function(b){var e=exText(b);return b.s+(e?' ('+e+')':'')}))}
+function showDups(){
+  clearTimeout(tm);dupOn=true;statOn=false;picked=null;
+  var h='<button type="button" class="link-btn back" data-surt>‹ Torna al cercador</button>';
+  var plens=DUPM.filter(function(m){return DUPS&&DUPS[m[0]].length});
+  if(!plens.length){mood('yes','No hi trobo res repetit!');out.innerHTML=h+'<div class="verdict dups"><p>Cap llibre del full no surt repetit ni en més d\'una llengua.</p></div>';return}
+  var m=plens.filter(function(x){return x[0]===dupT})[0]||plens[0], l=DUPS[m[0]];dupT=m[0];
+  mood('many',dupT==='repetits'?'N\'hi ha '+num(l.length)+' que surten més d\'un cop.':dupT==='llengues'?'En tinc '+num(l.length)+' en més d\'una llengua.':'En tinc '+num(l.length)+' amb més d\'un ISBN.');
+  shown=l.map(function(x){return dupT==='repetits'?x.f[0]:x.l[0].f[0]});
+  out.innerHTML=h+'<div class="anys dups" role="group" aria-label="Què vols veure">'+plens.map(function(x){
+      return '<button type="button" data-dup="'+x[0]+'" aria-pressed="'+(x===m)+'">'+x[1]+' <small>'+num(DUPS[x[0]].length)+'</small></button>'}).join('')+'</div><p class="hint">'+esc(m[2])+'</p>'+
+    '<ul class="res tap">'+l.map(function(x,i){
+      var b=shown[i], net=function(t){return esc(String(t||'(sense títol)').split(' / ')[0].trim())};
+      return '<li><div class="l"><div class="t"><button type="button" class="pick" data-i="'+i+'">'+net(b.t)+'</button></div>'+(b.a?'<div class="a">'+esc(b.a)+'</div>':'')+
+        (dupT==='repetits'?'<div class="m">'+esc(llocs(x.f))+'</div>':
+          '<ul class="ob">'+x.l.map(function(y){return '<li>'+(dupT==='llengues'?'<b>'+esc(EDICIONS.nom(y.ll)||'?')+'</b> '+net(y.f[0].t):'ISBN '+esc(y.d||y.f[0].i||'—'))+'<span class="m">'+esc(llocs(y.f))+'</span></li>'}).join('')+'</ul>')+
+        (x.segur===false?'<div class="tags"><span>Probable</span></div>':'')+'</div></li>';
+    }).join('')+'</ul>';
+}
+function obreDups(){$('menu').hidden=true;$('q').value='';$('clr').classList.remove('show');screen('app');showDups();scrollTo(0,0)}
+out.addEventListener('click',function(e){
+  var b=e.target.closest('[data-dup]');
+  if(b){dupT=b.dataset.dup;showDups();out.querySelector('[data-dup="'+dupT+'"]').focus({preventScroll:true})}
+});
+$('dupB').addEventListener('click',obreDups);
+$('mDup').addEventListener('click',function(){if(FULL&&SHEET)obreDups()});
 
 /* ---------- Escàner ---------- */
 var scanDlg=$('scanDlg'), video=$('cam'), stream=null, timer=null, scanId=0, zxr=null, zxHints=null, bd=null;
@@ -839,6 +902,7 @@ function demoSheets(){
      ['Permagel','Marçal, Eva Baltasar','Novel·la','9788412026405','1','','16,50'],
      ['Tot el que hem perdut','Barceló, Marta','Novel·la','9788466431125','','1','19,95'],
      ['Les veus del Pamano','Cabré, Jaume','Novel·la','9788497872010','1','1','22,00'],
+     ['Cent anys de solitud','García Márquez, Gabriel','Novel·la','9788429776447','1','','21,90'],
      ['Una pàtria','Neus Canyelles','Poesia','9788415954439','1','','14,00']],
     [['Unitats','Signatura','Autor','Títol','ISBN','Editorial','Any publicació','Preu'],
      ['2','N Gar','Gabriel García Márquez','Cien años de soledad','9788439738305','Random House','2023','24,90'],
@@ -848,6 +912,7 @@ function demoSheets(){
      ['1','N Roi','Montserrat Roig','El temps de les cireres','9788418033575','Edicions 62','2021','17,95']],
     [['Compres puntuals'],['Títol','Autor','ISBN'],
      ['Solitud','Víctor Català','9788418033322'],
+     ['Jo confesso','Jaume Cabré','9788475882208'],
      ['La mort i la primavera','Mercè Rodoreda','9788475883137']],
     [['Llegenda'],['SAB: Servei de Biblioteques']]
   ]};
