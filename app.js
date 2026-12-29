@@ -551,11 +551,12 @@ function rows(list,tap,preu){
   }).join('')+'</ul>';
 }
 /* Sota d'un llibre confirmat: les altres edicions de la mateixa obra */
-function germans(h){
-  var a=altres(h), files=function(l){return l.reduce(function(r,x){return r.concat(x.f)},[])};
+function germans(h){return seccions(altres(h),'També el tens en ')}
+function seccions(a,frase){
+  var files=function(l){return l.reduce(function(r,x){return r.concat(x.f)},[])};
   var perLl={}, out='';
   a.ll.forEach(function(x){(perLl[x.ll]=perLl[x.ll]||[]).push(x)});
-  Object.keys(perLl).forEach(function(c){out+='<h2 class="sec">'+(a.segur?'També el tens en ':'Potser també el tens en ')+esc(EDICIONS.nom(c))+'</h2>'+rows(files(perLl[c]))});
+  Object.keys(perLl).forEach(function(c){out+='<h2 class="sec">'+(a.segur?frase:'Potser '+frase.charAt(0).toLowerCase()+frase.slice(1))+esc(EDICIONS.nom(c))+'</h2>'+rows(files(perLl[c]))});
   if(a.ed.length)out+='<h2 class="sec">Mateix títol amb un altre ISBN</h2>'+rows(files(a.ed))+'<p class="more">Pot ser una altra edició o un altre volum.</p>';
   if(a.ll.length&&!a.segur)out+='<p class="more">Ho dedueixo de l\'autor i del títol: comprova-ho.</p>';
   return out;
@@ -590,6 +591,55 @@ function askAi(q){
     return '<li><div class="l"><div class="t">'+esc(e.t)+'</div><button type="button" class="link-btn" data-mat="'+esc(e.t)+'">Mira els llibres que tinc</button></div><div class="r"><b class="num">'+esc(e.n)+'</b></div></li>';
   }).join('')+'</ul><p class="more">Són números generals. Els llibres infantils porten una «I» al davant.</p>';
 }
+/* ---------- Llibres que no són al full ---------- */
+/* Amb l'ISBN sol no se sap quin llibre és: es demana el títol i l'autor a Google Books i es compara amb el full.
+   Només s'hi envia l'ISBN. Torna {t,a,ll}, null si no el té, o falla si no respon. */
+var CAT={};
+function cataleg(isbn){
+  if(CAT[isbn])return Promise.resolve(CAT[isbn]);
+  if(DEMO)return Promise.resolve(isbn==='9780307474728'?{t:'Cien años de soledad',a:'Gabriel García Márquez',ll:'es'}:null);
+  var ab=new AbortController(), t=setTimeout(function(){ab.abort()},8000);
+  return fetch('https://www.googleapis.com/books/v1/volumes?'+qs({q:'isbn:'+isbn,key:CONFIG.API_KEY,
+    fields:'items(volumeInfo(title,subtitle,authors,language,industryIdentifiers))'}),{signal:ab.signal,credentials:'omit'}).then(function(r){
+    if(!r.ok)throw new Error('cataleg '+r.status);
+    return r.json();
+  }).then(function(j){
+    clearTimeout(t);
+    /* De vegades torna llibres semblants: només val el que porta aquest ISBN */
+    var v=(j.items||[]).map(function(x){return x.volumeInfo||{}}).filter(function(x){
+      return x.title&&(x.industryIdentifiers||[]).some(function(i){var d=digits(i.identifier);return d.length>=10&&isbn13(d)===isbn});
+    })[0];
+    return v?(CAT[isbn]={t:v.title+(v.subtitle?' : '+v.subtitle:''),a:(v.authors||[]).join('; '),ll:EDICIONS.nom(v.language)?v.language:''}):null;
+  },function(e){clearTimeout(t);throw e});
+}
+function miraCataleg(isbn){
+  var raw=lastRaw, diu=function(h){
+    var p=$('cat');if(!p||lastRaw!==raw)return;
+    p.innerHTML=h;
+  };
+  var escriu=' Escriu-ne el títol i ho miro.';
+  cataleg(isbn).then(function(q){
+    if(!$('cat')||lastRaw!==raw)return;
+    if(!q){diu('No sé quin llibre és aquest ISBN i no he pogut mirar si el tens en una altra llengua o edició.'+escriu);return}
+    var nom='«'+esc(q.t)+'»'+(q.a?', de '+esc(q.a):'');
+    if(!q.a){diu('És '+nom+'. No en sé l\'autor i no l\'he pogut comparar.'+escriu);return}
+    var c=DUPS.compara(q);
+    if(!c.l.length){
+      diu('És '+nom+'. No en trobo cap altra llengua ni edició al full.'+(c.autor.length?' Mira si és algun d\'aquests, perquè de vegades el títol canvia molt en traduir-lo.':''));
+      if(c.autor.length)$('cat').insertAdjacentHTML('afterend','<h2 class="sec">Del mateix autor o autora tens</h2>'+rows(c.autor.slice(0,12).map(function(x){return x.f[0]}))+(c.autor.length>12?'<p class="more">I '+(c.autor.length-12)+' més.</p>':''));
+      return;
+    }
+    var a={ll:[],ed:[],segur:c.segur};
+    c.l.forEach(function(x){(x.ll&&x.ll!==c.ll?a.ll:a.ed).push(x)});
+    mostraAltres(a,'És '+nom+'.');
+  }).catch(function(){diu('No he pogut mirar si el tens en una altra llengua o edició.'+escriu)});
+}
+/* Aquesta edició no hi és, però l'obra sí */
+function mostraAltres(a,nom){
+  var ll=enLlengues(a), on=ll?'en '+ll+(a.ed.length?' i en una altra edició':''):'en una altra edició';
+  mood('many','Aquest no, però '+(a.segur?'':'potser ')+'el tens '+on+'!');
+  out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>'+(a.segur?'El tens ':'Potser el tens ')+esc(on)+'</span><p>'+(nom?nom+' Aquest ISBN no és al full.':'No hi ha cap llibre amb «'+esc(lastRaw)+'», però sí la mateixa obra.')+'</p></div>'+seccions(a,'El tens en ');
+}
 function search(){
   picked=null;statOn=dupOn=false;
   var raw=$('q').value.trim();
@@ -614,8 +664,13 @@ function search(){
   }
   lastRaw=raw;lastIsbn=asIsbn;
   if(!hits.length){
+    if(!asIsbn){
+      var c=DUPS.compara({t:raw});
+      if(c.l.length&&c.l.length<=12){mostraAltres({ll:c.l,ed:[],segur:c.segur},'');return}
+    }
     mood('no','Ai, aquest no el tinc!');
-    out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--no)"><i></i>No consta</span><p>Cap llibre coincideix amb «'+esc(raw)+'».</p><div class="acts2"><a href="'+esc(aladi(asIsbn?{d:isbn13(d)}:{t:raw}))+'" target="_blank" rel="noopener">Busca\'l a l\'Aladí ↗</a>'+(WRITE?'<button type="button" class="buy" data-new="1">El compro</button>':'')+'</div></div>';
+    out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--no)"><i></i>No consta</span><p>Cap llibre coincideix amb «'+esc(raw)+'».</p><div class="acts2"><a href="'+esc(aladi(asIsbn?{d:isbn13(d)}:{t:raw}))+'" target="_blank" rel="noopener">Busca\'l a l\'Aladí ↗</a>'+(WRITE?'<button type="button" class="buy" data-new="1">El compro</button>':'')+'</div></div>'+(asIsbn?'<p class="more" id="cat" aria-live="polite">Miro si el tens en una altra llengua o edició…</p>':'');
+    if(asIsbn)miraCataleg(isbn13(d));
     return;
   }
   shown=hits.slice(0,100);
