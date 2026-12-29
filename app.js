@@ -199,7 +199,7 @@ function ingest(json,fromLocal){
   books.forEach(function(b){if(!b.sg&&perIsbn[b.d])b.m=perIsbn[b.d];if(!b.g)b.g=grupIsbn[b.d]||'';b.mw=b.m?' '+norm(b.m.w)+' ':''});
   setStatus(fromLocal?'actualitzant…':'');
   $('statB').hidden=!books.some(function(b){return !isNaN(b.p)});
-  if(statOn){showStats();return}
+  if(statOn){if(statG===null)showStats();else showGrup();return}
   if(!$('q').value.trim())mood('','Hola! Soc l\'Ai. Quin llibre busquem?');
   else{var p=picked;search();if(p)confirmBook(p)}
 }
@@ -520,14 +520,14 @@ function aladi(h){
   if(h.d&&h.d.length>=10)return base+'i&searcharg='+encodeURIComponent(h.d);
   return base+'t&searcharg='+encodeURIComponent(h.t||'');
 }
-function rows(list,tap){
+function rows(list,tap,preu){
   return '<ul class="res'+(tap?' tap':'')+'">'+list.map(function(h,i){
     var where=h.k==='Altres'?h.s:h.k==='WEB'?'Web':h.k+' · '+h.s;
     var ex=exText(h);
     var meta=[h.e,h.y,h.i?'ISBN '+h.i:''].filter(Boolean).join(' · ');
     var t=esc(h.t||'(sense títol)');
     return '<li><div class="l"><div class="t">'+(tap?'<button type="button" class="pick" data-i="'+i+'">'+t+'</button>':t)+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+(h.m?'<div class="m mat">'+esc(h.m.t)+'</div>':'')+'</div>'+
-      '<div class="r"><b>'+esc(where)+'</b>'+(ex?'<br>'+esc(ex):'')+(h.qui?'<br>'+esc(h.qui):'')+'<br><a href="'+esc(aladi(h))+'" target="_blank" rel="noopener">Aladí ↗</a></div></li>';
+      '<div class="r">'+(preu?'<b class="pr">'+eurosC(h.p)+(h.u===1?'':' × '+num(h.u))+'</b><br>':'')+'<b>'+esc(where)+'</b>'+(ex?'<br>'+esc(ex):'')+(h.qui?'<br>'+esc(h.qui):'')+'<br><a href="'+esc(aladi(h))+'" target="_blank" rel="noopener">Aladí ↗</a></div></li>';
   }).join('')+'</ul>';
 }
 function bought(hits,extra){
@@ -599,7 +599,7 @@ out.addEventListener('click',function(e){
   if(p){
     var y=scrollY;
     if(confirmBook(shown[+p.dataset.i])){listY=y;scrollTo(0,0);out.querySelector('.back').focus({preventScroll:true})}
-  }else if(e.target.closest('.back:not([data-surt])')){
+  }else if(e.target.closest('.back:not([data-surt]):not([data-graf])')){
     var i=shown.indexOf(picked);search();scrollTo(0,listY);
     var el=out.querySelector('.pick[data-i="'+i+'"]');if(el)el.focus({preventScroll:true});
   }
@@ -609,11 +609,12 @@ var tm;$('q').addEventListener('input',function(){clearTimeout(tm);if($('q').val
 $('clr').addEventListener('click',function(){$('q').value='';search();$('q').focus()});
 
 /* ---------- Estadístiques ---------- */
-var statOn=false, statY='';
+var statOn=false, statY='', statG=null, statN=100, statPos=0;
 function euros(n){return Math.round(n).toLocaleString('ca',{useGrouping:'always'})+' €'}
+function eurosC(n){return n.toLocaleString('ca',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
 function num(n){return n.toLocaleString('ca',{useGrouping:'always'})}
 function showStats(){
-  clearTimeout(tm);statOn=true;picked=null;
+  clearTimeout(tm);statOn=true;statG=null;picked=null;
   var anys=[];
   books.forEach(function(b){if(b.yc&&!isNaN(b.p)&&anys.indexOf(b.yc)<0)anys.push(b.yc)});
   anys.sort();
@@ -632,7 +633,7 @@ function showStats(){
   h+='<section class="card stat"><h2>'+euros(r.total)+'</h2><p class="hint">'+num(r.ex)+' exemplars'+(statY?' de les compres del '+statY:'')+' · '+(r.total/r.ex).toLocaleString('ca',{minimumFractionDigits:2,maximumFractionDigits:2})+' € de mitjana</p><ul class="bars">'+
     r.grups.map(function(g){
       var c=DESPESA.codi(g.g), pc=g.e/r.total*100;
-      return '<li><div class="bl"><span>'+(c?'<b>'+esc(c)+'</b> ':'')+esc(DESPESA.nom(g.g))+'</span><span class="be">'+euros(g.e)+'</span></div>'+
+      return '<li><div class="bl"><button type="button" class="pickg" data-g="'+esc(g.g)+'">'+(c?'<b>'+esc(c)+'</b> ':'')+esc(DESPESA.nom(g.g))+'</button><span class="be">'+euros(g.e)+' <i aria-hidden="true">›</i></span></div>'+
         '<div class="bt" aria-hidden="true"><i style="width:'+(g.e/max*100).toFixed(1)+'%"></i></div>'+
         '<div class="m">'+num(g.n)+(g.n===1?' exemplar':' exemplars')+' · '+(pc<1?'menys de l\'1':Math.round(pc))+' %</div></li>';
     }).join('')+'</ul></section>';
@@ -641,7 +642,31 @@ function showStats(){
   if(r.sense)notes.push(num(r.sense)+(r.sense===1?' llibre no té':' llibres no tenen')+' preu i no hi '+(r.sense===1?'compta':'compten')+(r.pestanyes.length>4?', de '+r.pestanyes.length+' pestanyes':': '+r.pestanyes.join(', '))+'.');
   out.innerHTML=h+notes.map(function(n){return '<p class="more">'+esc(n)+'</p>'}).join('');
 }
+/* Llibres que formen una barra de la gràfica, amb l'any triat: els mateixos que hi sumen, del que costa més al que menys */
+function showGrup(){
+  var l=books.filter(function(b){return b.g===statG&&!isNaN(b.p)&&b.u&&(!statY||b.yc===statY)});
+  if(!l.length){showStats();return}
+  l.sort(function(a,b){return b.p*b.u-a.p*a.u||a.t.localeCompare(b.t,'ca')});
+  var e=0,n=0,c=DESPESA.codi(statG);
+  l.forEach(function(b){e+=b.p*b.u;n+=b.u});
+  mood('many','Aquí els tens: '+num(l.length)+(l.length===1?' llibre':' llibres')+' de «'+DESPESA.nom(statG)+'».');
+  out.innerHTML='<button type="button" class="link-btn back" data-graf>‹ Torna a la gràfica</button>'+
+    '<section class="card stat grup"><p class="gt">'+(c?'<b>'+esc(c)+'</b> ':'')+esc(DESPESA.nom(statG))+(statY?' · '+statY:'')+'</p><h2>'+euros(e)+'</h2><p class="hint">'+num(n)+(n===1?' exemplar':' exemplars')+' · del que suma més al que menys</p></section>'+
+    rows(l.slice(0,statN),false,true)+(l.length>statN?'<p class="more">Se\'n mostren '+num(statN)+' de '+num(l.length)+'.</p><button type="button" class="help" data-mes>Mostra\'n més</button>':'');
+}
 out.addEventListener('click',function(e){
+  var g=e.target.closest('[data-g]');
+  if(g){statPos=scrollY;statG=g.dataset.g;statN=100;showGrup();scrollTo(0,0);out.querySelector('.back').focus({preventScroll:true});return}
+  if(e.target.closest('[data-mes]')){
+    var n=statN;statN+=100;showGrup();
+    var a=out.querySelectorAll('.res li')[n];if(a)a.querySelector('a').focus({preventScroll:true});
+    return;
+  }
+  if(e.target.closest('[data-graf]')){
+    var era=statG;showStats();scrollTo(0,statPos);
+    out.querySelectorAll('[data-g]').forEach(function(b){if(b.dataset.g===era)b.focus({preventScroll:true})});
+    return;
+  }
   var y=e.target.closest('[data-any]');
   if(y){statY=y.dataset.any;showStats();out.querySelector('[data-any="'+statY+'"]').focus({preventScroll:true});return}
   if(e.target.closest('[data-surt]')){$('q').value='';search();$('statB').focus({preventScroll:true})}
