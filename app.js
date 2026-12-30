@@ -202,6 +202,7 @@ function ingest(json,fromLocal){
   DUPS=EDICIONS.analitza(books);
   setStatus(fromLocal?'actualitzant…':'');
   $('statB').hidden=!books.some(function(b){return !isNaN(b.p)});
+  $('askB').hidden=!books.length;
   $('dupB').hidden=!(DUPS.repetits.length||DUPS.llengues.length||DUPS.edicions.length);
   if(statOn){if(statG===null)showStats();else showGrup();return}
   if(dupOn&&!picked){showDups();return}
@@ -467,7 +468,7 @@ function useSheet(id,name,isNew){
   start(true);
 }
 function start(canAsk){
-  SHEET=FULL.id;books=[];statOn=dupOn=false;$('statB').hidden=$('dupB').hidden=true;DATA=null;out.innerHTML='';
+  SHEET=FULL.id;books=[];statOn=dupOn=false;$('statB').hidden=$('dupB').hidden=$('askB').hidden=true;DATA=null;out.innerHTML='';
   showUser();screen('app');
   var saved=lsGet(lsData());
   if(saved){try{ingest(saved,tokenOk())}catch(e){}}
@@ -540,13 +541,13 @@ function tags(h){
   if(a.ed.length)t.push('Una altra edició');
   return t.length?'<div class="tags">'+t.map(function(x){return '<span>'+esc(x)+'</span>'}).join('')+'</div>':'';
 }
-function rows(list,tap,preu){
+function rows(list,tap,preu,des){
   return '<ul class="res'+(tap?' tap':'')+'">'+list.map(function(h,i){
     var where=h.k==='Altres'?h.s:h.k==='WEB'?'Web':h.k+' · '+h.s;
     var ex=exText(h);
     var meta=[h.e,h.y,h.i?'ISBN '+h.i:''].filter(Boolean).join(' · ');
     var t=esc(h.t||'(sense títol)');
-    return '<li><div class="l"><div class="t">'+(tap?'<button type="button" class="pick" data-i="'+i+'">'+t+'</button>':t)+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+(h.m?'<div class="m mat">'+esc(h.m.t)+'</div>':'')+(tap?tags(h):'')+'</div>'+
+    return '<li><div class="l"><div class="t">'+(tap?'<button type="button" class="pick" data-i="'+(i+(des||0))+'">'+t+'</button>':t)+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+(h.m?'<div class="m mat">'+esc(h.m.t)+'</div>':'')+(tap?tags(h):'')+'</div>'+
       '<div class="r">'+(preu?'<b class="pr">'+eurosC(h.p)+(h.u===1?'':' × '+num(h.u))+'</b><br>':'')+'<b>'+esc(where)+'</b>'+(ex?'<br>'+esc(ex):'')+(h.qui?'<br>'+esc(h.qui):'')+'<br><a href="'+esc(aladi(h))+'" target="_blank" rel="noopener">Aladí ↗</a></div></li>';
   }).join('')+'</ul>';
 }
@@ -573,13 +574,84 @@ function confirmBook(b){
     bought(hits,b.d.length>=10?'':' Aquesta fila no té ISBN: comprova que sigui la mateixa edició.')+rows(hits)+germans(b);
   return true;
 }
+/* ---------- Preguntes amb frases senceres ---------- */
+var literal='';
+/* Torna false si la frase no s'ha pogut respondre com a pregunta: llavors es busca com a títol */
+function respon(p,q){
+  if(p.tipus==='classificacions'){classificacions();return true}
+  if(p.tipus==='numero'){diuNumero(p.q);return true}
+  if(p.tipus==='exemples'){exemples();return true}
+  if(p.tipus==='negacio'){
+    mood('','Ai, això no ho sé fer!');
+    out.innerHTML='<div class="verdict"><p>No sé respondre preguntes amb «no» o «excepte». Pregunta-m\'ho en positiu, per exemple «què tinc de cuina?».</p></div>'+comTitol(q);
+    return true;
+  }
+  var preus=books.some(function(b){return !isNaN(b.p)});
+  if(!p.grups.length&&p.gast&&preus&&p.filtres.length===(p.any?1:0)&&!p.pub){statY=p.any&&books.some(function(b){return b.yc===p.any})?p.any:'';if(!p.any||statY){showStats();return true}}
+  if(!p.grups.length&&p.rep&&p.filtres.length===1){dupT='repetits';showDups();return true}
+  var r=PREGUNTES.busca(p,books), l=r.l, n=l.length, m=r.potser.length;
+  if(!n&&!m&&!p.fort)return false;
+  lastRaw=q;lastIsbn=false;
+  var tema=p.tema?'«'+p.tema+'»':'', tot=[tema].concat(p.filtres).filter(Boolean).join(', ');
+  if(!n&&!m){
+    mood('no','Ai, d\'això no en trobo cap!');
+    out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--no)"><i></i>No en trobo cap</span><p>He buscat '+esc(tot)+' als títols, als autors i a les matèries del full. Prova-ho amb una altra paraula.</p></div>'+comTitol(q);
+    return true;
+  }
+  /* Primer els segurs; a sota, els que només hi surten per una matèria àmplia. shown els porta tots perquè es puguin tocar. */
+  var un=l.slice(0,100), dos=r.potser.slice(0,100);shown=un.concat(dos);
+  var compte=num(n)+(n===1?' llibre':' llibres'), diners='';
+  if(p.gast&&!r.sense){
+    var amb=r.files.filter(function(b){return !isNaN(b.p)}), e=amb.reduce(function(s,b){return s+b.p*b.u},0), falten=r.files.length-amb.length;
+    diners=amb.length?' Sumen '+eurosC(e)+(falten?', sense comptar '+num(falten)+(falten===1?' apunt que no té preu':' apunts que no tenen preu'):'')+'.':' Al full no hi ha el preu de cap.';
+    mood('many',amb.length?'Hi han anat '+euros(e)+'.':'Ai, no en sé el preu!');
+  }else mood('many',r.sense?'Així no en trobo cap, però mira aquests.':n?'En tinc '+num(n)+'!':'Ai, no n\'estic segura. Mira aquests.');
+  out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>'+(n?compte:'Potser '+num(m))+'</span><p>'+
+    (r.sense?'No en trobo cap amb tot això: '+esc(tot)+'. Aquests són tots els que tinc de '+esc(tema)+'.':'He buscat '+esc(tot)+'.'+diners)+'</p></div>'+
+    (n?rows(un,true)+(n>un.length?'<p class="more">Es mostren els primers '+un.length+'. Afina la pregunta.</p>':''):'')+
+    (m?'<h2 class="sec">Potser també '+(m===1?'aquest':'aquests '+num(m))+'</h2><p class="hint">Al full tenen una matèria més àmplia, com «'+esc(r.potser[0].m.t)+'», i poden ser d\'una altra cosa.'+(p.gast?' No els he sumat.':'')+'</p>'+rows(dos,true,false,un.length)+(m>dos.length?'<p class="more">Es mostren els primers '+dos.length+'.</p>':''):'')+
+    (p.edat&&!r.sense||p.ll?'<p class="more">'+(p.ll?'La llengua la dedueixo del full':'Si és infantil o juvenil ho sé per la matèria del full')+': se me\'n pot escapar algun.</p>':'')+comTitol(q);
+  return true;
+}
+function comTitol(q){return '<p class="more"><button type="button" class="link-btn" data-lit="'+esc(q)+'">Era un títol? Busca\'l tal com l\'has escrit</button></p>'}
+function exemples(){
+  mood('','Pregunta\'m què tens! Toca un exemple o escriu-ne una.');
+  var l=['Què tinc de feminisme per a joves?','Quants llibres tinc de cuina?','Quines novel·les tinc en anglès?'];
+  if(books.some(function(b){return !isNaN(b.p)}))l.push('Quant he gastat en còmics?');
+  l.push('Digue\'m totes les classificacions','Quin número té la psicologia?');
+  out.innerHTML='<ul class="res tap preg">'+l.map(function(x){return '<li><div class="l"><div class="t"><button type="button" class="pick" data-q="'+esc(x)+'">'+esc(x)+'</button></div></div></li>'}).join('')+
+    '</ul><p class="more">Busco les paraules de la pregunta als títols, als autors i a les matèries del full. No surt res del teu dispositiu.</p>';
+}
+/* Totes les matèries que coneix la web, agrupades pel primer número */
+function classificacions(){
+  var g=MATERIES.totes();
+  mood('many','Aquí les tens! Toca un grup per obrir-lo.');
+  out.innerHTML='<div class="preg cdu">'+g.map(function(x){
+    return '<details><summary><b class="num">'+esc(x.n)+'</b><span>'+esc(x.t)+'</span><small>'+x.l.length+'</small></summary><ul>'+x.l.map(function(e){
+      return '<li><button type="button" data-mat="'+esc(e.t)+'"><b>'+esc(e.n)+'</b><span>'+esc(e.t)+'</span></button></li>'}).join('')+'</ul></details>';
+  }).join('')+'</div><p class="more"><button type="button" class="link-btn" data-obre>Obre tots els grups</button></p><p class="more">És la meva llista resumida, no la CDU oficial sencera. Toca una matèria per veure\'n els llibres.</p>';
+}
+out.addEventListener('click',function(e){
+  var b=e.target.closest('[data-q]'), l=e.target.closest('[data-lit]'), o=e.target.closest('[data-obre]');
+  if(b){$('q').value=b.dataset.q;search();scrollTo(0,0)}
+  if(l){literal=l.dataset.lit;$('q').value=literal;search();scrollTo(0,0)}
+  if(o){var d=out.querySelectorAll('.cdu details'), obre=!d[0].open;d.forEach(function(x){x.open=obre});o.textContent=obre?'Tanca tots els grups':'Obre tots els grups'}
+});
+$('askB').addEventListener('click',function(){$('q').value='@ai ';search();$('q').focus()});
 /* «@ai psicologia»: l'Ai diu el número de la matèria */
 function askAi(q){
   if(/^(estad|despes|gast|diners|quant.*gast)/.test(norm(q))){showStats();return}
   if(/^(repeti|duplica|altres lleng)/.test(norm(q))){showDups();return}
-  if(!q){out.innerHTML='';mood('','Digues-me una matèria i et diré el número. Per exemple: @ai cuina');return}
+  if(!q){exemples();return}
+  var p=PREGUNTES.llegeix(q);
+  if(p&&respon(p,q))return;
+  diuNumero(q);
+}
+function diuNumero(q){
   var r=MATERIES.pregunta(q);
   if(!r.length){
+    var p=PREGUNTES.llegeix(q,true);
+    if(p&&p.tipus==='llibres'&&respon(p,q))return;
     mood('','Ai, aquesta matèria no la sé!');
     out.innerHTML='<div class="verdict"><p>«'+esc(q)+'» no és a la meva llista, que només té matèries generals. Prova-ho amb una paraula més àmplia.</p></div>';
     return;
@@ -608,6 +680,10 @@ function search(){
       if(b.mw&&MATERIES.surt(toks,b.h,b.mw))perMat.push(b);
       return false;
     });
+    /* Un títol del full sempre passa davant; si no n'hi ha cap, potser és una pregunta. Si ho és clarament,
+       només mana un títol que porti la frase sencera, no un llibre que tingui les paraules escampades. */
+    var preg=raw!==literal&&PREGUNTES.llegeix(raw), frase=norm(raw);
+    if(preg&&(!hits.length||((preg.fort||preg.tipus!=='llibres')&&!hits.some(function(b){return norm(b.t).indexOf(frase)>=0})))&&respon(preg,raw))return;
     nomesMat=!hits.length&&perMat.length>0;
     /* Dins de la matèria, primer les que surten de la signatura, que són més precises */
     hits=hits.concat(perMat.sort(function(a,b){return b.sg-a.sg}));
@@ -627,7 +703,7 @@ function search(){
 out.addEventListener('click',function(e){
   var p=e.target.closest('.pick'), mt=e.target.closest('[data-mat]');
   if(mt){$('q').value=mt.dataset.mat;search();scrollTo(0,0);return}
-  if(p){
+  if(p&&p.dataset.i){
     var y=scrollY;
     if(confirmBook(shown[+p.dataset.i])){listY=y;scrollTo(0,0);out.querySelector('.back').focus({preventScroll:true})}
   }else if(e.target.closest('.back:not([data-surt]):not([data-graf])')){

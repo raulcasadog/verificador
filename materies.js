@@ -82,8 +82,16 @@ var MATERIES=(function(){
     var vist={};
     return r.sort(function(a,b){return punts(a)-punts(b)}).filter(function(e){return vist[e.t]?false:(vist[e.t]=true)}).slice(0,8);
   }
+  /* Tota la llista, agrupada: del 0 al 9 i, al final, les lletres que van davant del número */
+  function totes(){
+    if(!LLISTA)prepara();
+    var g=[0,1,2,3,4,5,6,7,8,9].map(function(d){return {n:String(d),t:NUM[d][0],l:[]}}), ll={n:'A–Z',t:'Lletres del davant',l:[]};
+    LLISTA.forEach(function(e){(/^\d/.test(e.n)?g[+e.n.charAt(0)]:ll).l.push({n:e.n,t:e.t})});
+    g.forEach(function(x){x.l.sort(function(a,b){return a.n<b.n?-1:1})});
+    return g.concat(ll);
+  }
   return {
-    pregunta:pregunta,
+    pregunta:pregunta,totes:totes,
     de:function(sig,text){return deSignatura(sig)||deText(text)},
     /* toks: paraules buscades; h: text del llibre (títol, autor…); mw: paraules de la matèria, amb espais als extrems */
     surt:function(toks,h,mw){
