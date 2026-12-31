@@ -302,7 +302,9 @@ body{padding:0 calc(20px + env(safe-area-inset-right)) calc(64px + env(safe-area
 .app .sub{display:none}
 .app h1{font-size:clamp(28px,7.5vw,44px);margin-top:8px}
 .app .ai{margin-top:12px}
-.dins h1,.dins .quick{display:none}
+.dins h1,.dins .quick,.dins .full{display:none}
+.full{font-size:15px;font-weight:600;color:var(--ink-soft);text-align:center;margin-top:4px;overflow-wrap:anywhere}
+.full .mini{font-size:15px;min-height:44px;padding:6px 8px}
 .dins .ai{min-height:72px;margin:4px 0 0;justify-content:flex-start}
 .dins .ai svg{width:62px;height:70px}
 .dins .bub{max-width:none}
@@ -499,12 +501,13 @@ footer a{color:var(--accent);text-decoration:none}
 
 <div id="app" hidden>
 <div class="count" id="st" aria-live="polite">Carregant…</div>
+<div class="full"><span id="sName"></span> <button type="button" class="mini" id="chg">Canvia de full</button></div>
 <div class="quick"><button type="button" class="help" id="statB" hidden>Quant hi he gastat?</button><button type="button" class="help" id="dupB" hidden>Què tinc repetit?</button><button type="button" class="help" id="askB" hidden>Fes-me una pregunta</button></div>
 <div id="out"></div>
 </div>
 </main>
 
-<footer><span id="sName"></span><span id="sSep" hidden> · </span><button type="button" data-guide>Com funciona</button> · <a href="privacitat.html" id="privL">Privadesa i galetes</a></footer>
+<footer><button type="button" data-guide>Com funciona</button> · <a href="privacitat.html" id="privL">Privadesa i galetes</a></footer>
 </div>
 <div class="barra" id="barra" hidden><button type="button" id="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M17 8v8"/></svg><span id="scanT">Escaneja un llibre</span></button></div>
 <div class="demo-tag" id="demoTag" hidden>Mode de prova · dades d'exemple</div>

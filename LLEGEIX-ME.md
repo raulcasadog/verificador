@@ -22,7 +22,7 @@ No hi ha servidor ni Apps Script: és una web estàtica que parla directament am
 
 A l'iPhone, l'iPad, Safari i Firefox, el selector s'obre a pantalla completa i després torna a la web, perquè aquests navegadors bloquegen les galetes que necessita el selector incrustat.
 
-Menú (botó amb el nom, a dalt a la dreta): **Canviar de full**, **Actualitza les dades**, **Com funciona**, **Tancar sessió**.
+Menú (botó amb el nom, a dalt a la dreta): **Canviar de full** (també a la pantalla inicial, al costat del nom del full), **Actualitza les dades**, **Com funciona**, **Tancar sessió**.
 
 Coses que convé saber:
 

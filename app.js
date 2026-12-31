@@ -176,7 +176,7 @@ function showUser(){
   if(USER.pic){var im=new Image();im.alt='';im.referrerPolicy='no-referrer';im.onload=function(){av.textContent='';av.appendChild(im)};im.src=USER.pic}
   $('meName').textContent=USER.name;$('mName').textContent=USER.full||USER.name;$('mMail').textContent=USER.email||'';
   $('mSheet').textContent=FULL?'Full: '+FULL.name:'';
-  $('sName').textContent=FULL?FULL.name:'';$('sSep').hidden=!FULL;
+  $('sName').textContent=FULL?FULL.name:'';
 }
 function showWelcome(msg){
   USER=null;screen('welcome');$('wMsg').textContent=msg||'';
@@ -383,7 +383,8 @@ function logout(){
 $('gIn').addEventListener('click',login);
 $('mOut').addEventListener('click',logout);
 $('mChg').addEventListener('click',function(){showPick()});
-$('pBack').addEventListener('click',function(){screen('app');mood('','Hola! Soc l\'Ai. Quin llibre busquem?')});
+$('chg').addEventListener('click',function(){showPick();scrollTo(0,0)});
+$('pBack').addEventListener('click',function(){screen('app');if($('q').value.trim()&&books.length)search();else{out.innerHTML='';statOn=dupOn=false;mood('','Hola! Soc l\'Ai. Quin llibre busquem?')}});
 
 /* ---------- Selector de Drive (Google Picker) ---------- */
 var pickerP=null;
