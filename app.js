@@ -656,11 +656,18 @@ function respon(p,q){
   /* Primer els segurs; a sota, els que només hi surten per una matèria àmplia. shown els porta tots perquè es puguin tocar. */
   var un=l.slice(0,100), dos=r.potser.slice(0,100);shown=un.concat(dos);
   var compte=num(n)+(n===1?' llibre':' llibres'), diners='';
-  if(p.gast&&!r.sense){
+  if(p.rep&&!r.sense){
+    /* El mateix compte que a «Què tinc repetit?»: sense la primera compra de cada llibre */
+    var de=l.map(function(b){return DESPESA.repetit(b.l.f)}), te=de.filter(function(e){return e>0}), ns=de.filter(function(e){return e==null}).length;
+    if(te.length)diners=' Les compres de més sumen '+eurosC(te.reduce(function(s,e){return s+e},0))+(ns?', sense comptar '+num(ns)+(ns===1?' llibre que no té preu':' llibres que no tenen preu'):'')+'.';
+    var sm=p.grups.length?DUPS.repetits.filter(function(x){return !x.f[0].m&&!l.some(function(b){return b.l===x})}).length:0;
+    if(sm)diners+=(sm===1?' Hi ha 1 repetit més sense matèria al full':' Hi ha '+num(sm)+' repetits més sense matèria al full')+' i no sé si en '+(sm===1?'és':'són')+'.';
+    mood('many',n?'N\'hi ha '+num(n)+(n===1?' que surt':' que surten')+' més d\'un cop.':'Ai, no n\'estic segura. Mira aquests.');
+  }else if(p.gast&&!r.sense){
     var amb=r.files.filter(function(b){return !isNaN(b.p)}), e=amb.reduce(function(s,b){return s+b.p*b.u},0), falten=r.files.length-amb.length;
     diners=amb.length?' Sumen '+eurosC(e)+(falten?', sense comptar '+num(falten)+(falten===1?' apunt que no té preu':' apunts que no tenen preu'):'')+'.':' Al full no hi ha el preu de cap.';
     mood('many',amb.length?'Hi han anat '+euros(e)+'.':'Ai, no en sé el preu!');
-  }else mood('many',r.sense?'Així no en trobo cap, però mira aquests.':n?'En tinc '+num(n)+'!':'Ai, no n\'estic segura. Mira aquests.');
+  }else mood('many',r.sense?(p.rep?'De repetits no en trobo cap, però mira aquests.':'Així no en trobo cap, però mira aquests.'):n?'En tinc '+num(n)+'!':'Ai, no n\'estic segura. Mira aquests.');
   out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>'+(n?compte:'Potser '+num(m))+'</span><p>'+
     (r.sense?'No en trobo cap amb tot això: '+esc(tot)+'. Aquests són tots els que tinc de '+esc(tema)+'.':'He buscat '+esc(tot)+'.'+diners)+'</p></div>'+
     (n?rows(un,true)+(n>un.length?'<p class="more">Es mostren els primers '+un.length+'. Afina la pregunta.</p>':''):'')+
@@ -671,7 +678,7 @@ function respon(p,q){
 function comTitol(q){return '<p class="more"><button type="button" class="link-btn" data-lit="'+esc(q)+'">Era un títol? Busca\'l tal com l\'has escrit</button></p>'}
 function exemples(){
   mood('','Pregunta\'m què tens! Toca un exemple o escriu-ne una.');
-  var l=['Què tinc de feminisme per a joves?','Quants llibres tinc de cuina?','Quines novel·les tinc en anglès?'];
+  var l=['Què tinc de feminisme per a joves?','Quants llibres tinc de cuina?','Quines novel·les tinc en anglès?','Quines novel·les tinc repetides?'];
   if(books.some(function(b){return !isNaN(b.p)}))l.push('Quant he gastat en còmics?');
   l.push('Digue\'m totes les classificacions','Quin número té la psicologia?');
   out.innerHTML='<ul class="res tap preg">'+l.map(function(x){return '<li><div class="l"><div class="t"><button type="button" class="pick" data-q="'+esc(x)+'">'+esc(x)+'</button></div></div></li>'}).join('')+
@@ -696,7 +703,7 @@ $('askB').addEventListener('click',function(){$('q').value='@ai ';search();$('q'
 /* «@ai psicologia»: l'Ai diu el número de la matèria */
 function askAi(q){
   if(/^(estad|despes|gast|diners|quant.*gast)/.test(norm(q))){showStats();return}
-  if(/^(repeti|duplica|altres lleng)/.test(norm(q))){showDups();return}
+  if(/^((repeti|duplica)[a-z]*$|altres lleng)/.test(norm(q))){dupT=/^altres/.test(norm(q))?'llengues':'repetits';showDups();return}
   if(!q){exemples();return}
   var p=PREGUNTES.llegeix(q);
   if(p&&respon(p,q))return;
