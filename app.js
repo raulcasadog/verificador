@@ -204,7 +204,7 @@ function ago(iso){
   var d=new Date(t);return 'dades del '+d.getDate()+'/'+(d.getMonth()+1);
 }
 function setStatus(extra){
-  var n=books.length.toLocaleString('ca')+' llibres';
+  var n=books.length.toLocaleString('ca')+(books.length===1?' llibre':' llibres');
   var when=DATA?ago(DATA.at):'';
   if(!extra&&navigator.onLine===false)extra='sense connexió';
   st.innerHTML=esc(n)+(when?' · '+esc(when):'')+(extra?' · '+extra:' · <button type="button" class="mini" data-rel>Actualitza</button>');
@@ -793,7 +793,7 @@ function showStats(){
     return;
   }
   var top=r.grups.filter(function(g){return g.g})[0]||r.grups[0], max=r.grups[0].e||1;
-  mood('many','On va més diners és a «'+DESPESA.nom(top.g)+'»: '+euros(top.e)+'.');
+  mood('many','On van més diners és a «'+DESPESA.nom(top.g)+'»: '+euros(top.e)+'.');
   if(anys.length>1)h+='<div class="anys" role="group" aria-label="Any">'+[''].concat(anys).map(function(y){
     return '<button type="button" data-any="'+y+'" aria-pressed="'+(y===statY)+'">'+(y||'Tot')+'</button>'}).join('')+'</div>';
   h+='<section class="card stat"><h2>'+euros(r.total)+'</h2><p class="hint">'+num(r.ex)+' exemplars'+(statY?' de les compres del '+statY:'')+' · '+(r.total/r.ex).toLocaleString('ca',{minimumFractionDigits:2,maximumFractionDigits:2})+' € de mitjana</p><ul class="bars">'+
@@ -954,7 +954,7 @@ function startScan(){
   stopCam();
   var id=scanId;
   $('scanMsg').textContent=MSG_APUNTA;
-  mood('think','Ensenya-me el codi de barres!');
+  mood('think','Ensenya\'m el codi de barres!');
   openD(scanDlg);
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){noCam();return}
   navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(s){
@@ -967,7 +967,13 @@ function startScan(){
 }
 $('scan').addEventListener('click',startScan);
 $('scanClose').addEventListener('click',function(){stopCam();closeD(scanDlg)});
-scanDlg.addEventListener('close',stopCam);
+scanDlg.addEventListener('close',function(){
+  stopCam();
+  if(lastMood[0]!=='think')return;
+  /* Tancat sense llegir res: l'Ai deixa de demanar el codi i torna al que hi havia */
+  if($('q').value.trim()&&books.length){var p=picked;search();if(p)confirmBook(p)}
+  else mood('','Hola! Soc l\'Ai. Quin llibre busquem?');
+});
 $('usePhoto').addEventListener('click',function(){$('photo').click()});
 /* Mira la foto sencera i, si cal, el centre ampliat, dreta i girada. */
 function readPhoto(img){
