@@ -11,7 +11,7 @@ var PREGUNTES=(function(){
     'tot tots tota totes todo todos todas algun alguns alguna algunes alguno algunos algunas cap res algo coses cosa el la els les lo los las l en na n d de del dels al als a per pel pels para por sobre amb con i y o m me ns nos un una uns unes ai '+
     'digue digues diga di dime mostra mostrar muestra muestrame ensenya ensename busca troba dona llista fes vull voldria busco cerca necessito quiero veure saber '+
     'relacionat relacionats relacionada relacionades tracti tracten tracta parli parlin parla parlen vagi vagin va van es son sigui siguin estan esta ja meu meus meva meves full '+
-    'gastat gasto gastem gastado diners dinero euros costat costen costa total repetit repetits repetida repetides duplicat duplicats');
+    'gastat gasto gastem gastado diners dinero euros costat costen costa total repetits estat estats estada estades han surt surten surti surtin apuntat apuntats apuntada apuntades');
   var CLASSE=/^(classificacio|classificacions|cdu|materies|materia|materias|categories|categoria|categorias|temes|tema|temas|signatura|signatures|clasificacion|clasificaciones)$/;
   var LLENGUES={angles:'en',ingles:'en',castella:'es',castellano:'es',espanyol:'es',espanol:'es',catala:'ca',catalan:'ca',frances:'fr',alemany:'de',aleman:'de',italia:'it',italiano:'it',arab:'ar',arabe:'ar',gallec:'gl',gallego:'gl',basc:'eu',euskera:'eu',portugues:'pt'};
   /* Paraules emparentades: amb una n'hi ha prou per buscar-les totes. Són començaments de paraula; amb un espai al final, la paraula sencera. */
@@ -38,24 +38,34 @@ var PREGUNTES=(function(){
     return memo[t]=function(txt){return l.some(function(x){return txt.indexOf(' '+x)>=0})};
   }
 
+  /* Totes les maneres de dir «repetit» queden en una de sola */
+  function repetits(n){
+    return (' '+n+' ')
+      .replace(/ (mes d un (?:sol )?cop|mes d una (?:sola )?vegada|mas de una vez) /g,' repetits ')
+      .replace(/ (comprat|comprats|comprada|comprades|comprado|comprados|compradas|surt|surten|apuntats?|apuntad[ae]s?|tinc|tenim) (?:dos cops|dues vegades|dos veces|diversos cops|diverses vegades|varios cops|varies vegades|varias veces) /g,' $1 repetits ')
+      .replace(/ (?:repes?|repetit|repetida|repetides|repetid[oa]s?|duplicat|duplicats|duplicada|duplicades|duplicad[oa]s?)(?= )/g,' repetits')
+      .replace(/ repetits(?: (?:i|o|y) repetits)+(?= )/g,' repetits').trim();
+  }
   /* forca: la frase ja se sap que és per a l'Ai (comença amb «@ai») */
   function llegeix(raw,forca){
     raw=String(raw||'').trim();
     var n=pla(raw).replace(/^(hola )?(ai )?/,'').replace(/ ?(si us plau|sisplau|siusplau|por favor|gracies)( |$)/g,' ').replace(/ (al meu full|al full|a la biblioteca)(?= |$)/g,'').trim();
     if(!n)return null;
+    n=repetits(n);
     var s=' '+n+' ', q=/\?\s*$/.test(raw), m;
     /* «què vol dir el 641.5?» */
     if((m=raw.match(/^[¿\s]*(?:què|que|qué|de què|de que)\s+(?:vol dir|és|es|significa|va|correspon a)\s+(?:el\s+|la\s+|al\s+)?(\d[\d.]*[A-Z]?)\s*\??$/i)))return {tipus:'numero',q:m[1].replace(/\.$/,'')};
     var gast=/ (gastat|gastem|gasto|gastado|costat|diners|dinero) /.test(s)&&/^(quants?|cuantos?|en que|que|digue|diga|dime)( |$)/.test(n);
-    var que=new RegExp('^(?:i )?que '+TINC+'(?: comprat)?(?= (?:de|d|del|dels|sobre|per|para|pels|en|amb|relacionats?|repetits?)(?: |$)|$)').test(n);
+    var que=new RegExp('^(?:i )?que '+TINC+'(?: comprat)?(?= (?:de|d|del|dels|sobre|per|para|pels|en|amb|relacionats?|repetits)(?: |$)|$)').test(n);
     var quins=new RegExp('^(?:i )?(?:de )?(?:quins?|quines?|quants?|quantes|cuantos?|cuantas?|cuales)(?: \\w+){0,6}? '+TINC+' ').test(s.trim()+' ');
     var mana=/^(digue|digues|diga|di|dime|mostra|muestra|muestrame|ensenya|ensename|busca|troba|dona|llista|fes|vull|voldria|busco|cerca|necessito|quiero)( |$)/.test(n)&&/ (de|d|del|dels|sobre|tot|tots|totes|todos|todas|llibres?|libros?|novel|contes|comics|classificacions|materies|cdu) /.test(s);
     var tens=new RegExp('^(?:ja |ya )?'+TINC+' ').test(n)&&(q||/ (algun|alguna|algo|alguns|algunes|cap|res|llibres|libros) /.test(s));
     var classe=n.split(' ').filter(function(t){return CLASSE.test(t)}).length>0;
     var quina=/^(quina?|que|cual|digue|digues|diga|dime|a quina?|en quina?)( |$)/.test(n)&&/ (numero|classificacio|classificacions|cdu|signatura|codi|clasificacion|codigo) /.test(s);
     var fort=que||gast||((quins||mana||tens)&&LLIBRE.test(s));
-    /* «contes de dinosaures per a nens de 5 anys»: sense verb, només val si després hi surt una edat o una llengua */
-    var solta=!(fort||quins||mana||tens||quina||forca)&&/^(llibres|libros|novel les|novelas|contes|cuentos|comics|poesia|poemes|biografies) (de|d|sobre|per|para|en|infantils|juvenils) /.test(s.trim()+' ');
+    /* «contes de dinosaures per a nens de 5 anys», «novel·les duplicades»: sense verb, només val si després hi surt una edat, una llengua o que siguin repetits */
+    var solta=!(fort||quins||mana||tens||quina||forca)&&(/^(llibres|libros|novel les|novelas|contes|cuentos|comics|poesia|poemes|biografies) (de|d|sobre|per|para|en|infantils|juvenils) /.test(s.trim()+' ')||
+      (/ repetits /.test(s)&&(q||n==='repetits'||/^(llibres|libros|novel la|novel les|novelas|contes?|cuentos|comics?|poesia|poemes|biografies|pel licules|peliculas) /.test(n))));
     var es=solta||fort||quins||mana||tens||quina||forca;
 
     /* Paraula sense accents → tal com l'ha escrita, per ensenyar què s'ha entès */
@@ -81,7 +91,7 @@ var PREGUNTES=(function(){
     treu(/ (?:(?:per a|per|pels|para|de)(?: els| les| als| los)? (?:infants|nens i nenes|nens|nenes|criatures|canalla|mainada|petits|xiquets|ninos)|infantils?|infantiles) /g,function(){edat(0,13,'infantil')});
     treu(/ en (?:llengua )?([a-z]+)(?= )/g,function(x,l){if(LLENGUES[l]){p.ll=LLENGUES[l];p.filtres.push('en '+(orig[l]||l))}else p.resta=x});
     if(p.resta)s+=p.resta+' ';
-    treu(/ (repetits?|repetides|repetida|duplicats?|duplicados|repetidos) /g,function(){p.rep=true;p.filtres.push('repetits')});
+    treu(/ repetits(?= )/g,function(){if(!p.rep)p.filtres.push('comprats més d\'un cop');p.rep=true});
     var pub=/ (publicats?|publicades|editats?|editades|publicados) /.test(s);
     if(pub)s=s.replace(/ (publicats?|publicades|editats?|editades|publicados) /g,' ');
     treu(/ (20\d\d)(?= )/g,function(x,a){p.any=a;p.pub=pub;p.filtres.push((pub?'publicats':'comprats')+' el '+a)});
@@ -89,7 +99,7 @@ var PREGUNTES=(function(){
     p.grups=s.split(/ o /).map(function(g){return g.split(' ').filter(function(t){return t&&!BUIDES[t]})}).filter(function(g){return g.length});
     p.tema=p.grups.map(function(g){return g.map(function(t){return orig[t]||t}).filter(function(w,i,a){return a.indexOf(w)===i}).join(' ')}).join(' o ');
     delete p.resta;delete p.raro;
-    if(solta&&!p.edat&&!p.ll)return null;
+    if(solta&&!p.edat&&!p.ll&&!p.rep)return null;
     if(!p.grups.length&&!p.filtres.length&&!gast)return p.fort?{tipus:'exemples'}:null;
     return p;
   }
