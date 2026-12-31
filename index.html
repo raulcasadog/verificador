@@ -3,20 +3,26 @@
 <head>
 <meta charset="utf-8">
 <!-- Llista de llocs permesos: el navegador bloqueja qualsevol altra connexió. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client https://apis.google.com; connect-src https://sheets.googleapis.com https://www.googleapis.com https://content.googleapis.com https://accounts.google.com/gsi/; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com https://content.googleapis.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://*.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' blob:; form-action 'self'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client https://apis.google.com; connect-src https://sheets.googleapis.com https://www.googleapis.com https://content.googleapis.com https://accounts.google.com/gsi/; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com https://content.googleapis.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://*.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ai, saps si he comprat aquest llibre?</title>
 <meta name="claude:search" content="Verificador de compres de llibres amb una mascota blava, l'Ai. Entres amb Google, tries el teu full de càlcul de compres i cerques per ISBN, títol o autor, o escaneges el codi de barres per saber si ja tens el llibre.">
 <meta name="description" content="Entra amb Google, tria el teu full de compres i sabràs en un segon si ja tens un llibre: cerca per ISBN, títol o autor, o escaneja el codi de barres.">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="L'Ai">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icona-192.png">
+<link rel="apple-touch-icon" href="icona-180.png">
 <style>
 @font-face{font-family:'Open Sans';font-style:normal;font-display:swap;font-weight:300 800;src:url(lletra-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 @font-face{font-family:'Open Sans';font-style:normal;font-display:swap;font-weight:300 800;src:url(lletra.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{--bg:#F5F5F7;--surface:#fff;--surface-2:#F5F5F7;--ink:#1D1D1F;--ink-soft:#6E6E73;--ink-faint:#86868B;--sep:rgba(0,0,0,.08);
---accent:#0071E3;--ok:#248A3D;--no:#D70015;--shadow:0 2px 6px rgba(0,0,0,.04),0 12px 32px rgba(0,0,0,.06);
+--accent:#0071E3;--tens:#FF9A1F;--lliure:#1A7F37;--no:#D70015;--shadow:0 2px 6px rgba(0,0,0,.04),0 12px 32px rgba(0,0,0,.06);
 --font:'Open Sans',-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--surface:#1C1C1E;--surface-2:#2C2C2E;--ink:#F5F5F7;--ink-soft:#A1A1A6;--ink-faint:#8E8E93;--sep:rgba(255,255,255,.1);--accent:#2997FF;--ok:#30D158;--no:#FF453A;--shadow:none}}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--surface:#1C1C1E;--surface-2:#2C2C2E;--ink:#F5F5F7;--ink-soft:#A1A1A6;--ink-faint:#8E8E93;--sep:rgba(255,255,255,.1);--accent:#2997FF;--no:#FF453A;--shadow:none}}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:17px;line-height:1.47;letter-spacing:-.005em;-webkit-font-smoothing:antialiased;padding:56px 20px 64px;overflow-x:clip}
@@ -51,18 +57,22 @@ button{font:inherit;cursor:pointer}
 .ai.think .mSmile{opacity:0}.ai.think .mFlat{opacity:1}
 .ai.think .glow{animation:aiPulse 1s ease-in-out infinite}
 @keyframes aiPulse{0%,100%{transform:scale(1);opacity:.25}50%{transform:scale(1.8);opacity:0}}
-/* trobat */
-.ai.yes .body{animation:aiJump .7s cubic-bezier(.3,1.6,.5,1) 1,aiBob 3.2s ease-in-out .7s infinite}
-@keyframes aiJump{0%{transform:translateY(0) scale(1,1)}25%{transform:translateY(2px) scale(1.06,.92)}55%{transform:translateY(-14px) scale(.96,1.05)}100%{transform:translateY(0) scale(1)}}
-.ai.yes .open{opacity:0}.ai.yes .happy{opacity:1}
-.ai.yes .mSmile{opacity:0}.ai.yes .mBig{opacity:1}
-.ai.yes .bulb,.ai.yes .glow{fill:var(--ok)}
-.ai.yes stop:first-child{stop-color:#6FDD8B}.ai.yes stop:last-child{stop-color:#23A047}
-.ai.yes .feet{fill:#23A047}.ai.yes .ant{stroke:#23A047}
-/* no trobat */
-.ai.no .body{animation:aiShake .6s ease-in-out 1,aiBob 3.2s ease-in-out .6s infinite}
+/* ja el tens: taronja, «compte!» */
+.ai.yes .body,.ai.no .body{animation:aiShake .6s ease-in-out 1,aiBob 3.2s ease-in-out .6s infinite}
 @keyframes aiShake{0%,100%{transform:rotate(0)}20%{transform:rotate(-7deg)}40%{transform:rotate(6deg)}60%{transform:rotate(-4deg)}80%{transform:rotate(2deg)}}
-.ai.no .mSmile{opacity:0}.ai.no .mO{opacity:1}
+.ai.yes .mSmile,.ai.no .mSmile,.ai.dubte .mSmile{opacity:0}.ai.yes .mO,.ai.no .mO,.ai.dubte .mO{opacity:1}
+.ai.yes .bulb,.ai.yes .glow{fill:#F07C00}
+.ai.yes stop:first-child{stop-color:#FFC062}.ai.yes stop:last-child{stop-color:#F07C00}
+.ai.yes .feet{fill:#F07C00}.ai.yes .ant{stroke:#F07C00}
+/* no el tens: verd, via lliure */
+.ai.lliure .body{animation:aiJump .7s cubic-bezier(.3,1.6,.5,1) 1,aiBob 3.2s ease-in-out .7s infinite}
+@keyframes aiJump{0%{transform:translateY(0) scale(1,1)}25%{transform:translateY(2px) scale(1.06,.92)}55%{transform:translateY(-14px) scale(.96,1.05)}100%{transform:translateY(0) scale(1)}}
+.ai.lliure .open{opacity:0}.ai.lliure .happy{opacity:1}
+.ai.lliure .mSmile{opacity:0}.ai.lliure .mBig{opacity:1}
+.ai.lliure .bulb,.ai.lliure .glow{fill:#23A047}
+.ai.lliure stop:first-child{stop-color:#6FDD8B}.ai.lliure stop:last-child{stop-color:#23A047}
+.ai.lliure .feet{fill:#23A047}.ai.lliure .ant{stroke:#23A047}
+/* error: vermell */
 .ai.no .pup{transform:scale(.82)}
 .ai.no .bulb,.ai.no .glow{fill:var(--no)}
 .ai.no stop:first-child{stop-color:#FF8078}.ai.no stop:last-child{stop-color:#E0303A}
@@ -126,17 +136,14 @@ button{font:inherit;cursor:pointer}
 @media(prefers-reduced-motion:reduce){.ai *{animation:none!important}}
 @media(max-width:480px){.ai svg{width:72px;height:82px}.bub{font-size:14px;max-width:190px}}
 .search-wrap{position:relative}
-#q{width:100%;font:inherit;font-size:19px;letter-spacing:-.02em;color:var(--ink);background:var(--surface);border:none;border-radius:14px;padding:18px 104px 18px 52px;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep);outline:none;-webkit-appearance:none;
-background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2386868B' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:20px;background-position:18px center}
+#q{width:100%;font:inherit;font-size:19px;letter-spacing:-.02em;color:var(--ink);background:var(--surface);border:none;border-radius:14px;padding:14px 48px 14px 48px;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep);outline:none;-webkit-appearance:none;
+background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2386868B' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:20px;background-position:16px center}
 #q::placeholder{color:var(--ink-faint)}
 #q::-webkit-search-cancel-button{display:none}
 #q:focus{box-shadow:var(--shadow),0 0 0 4px color-mix(in srgb,var(--accent) 30%,transparent),inset 0 0 0 1px var(--accent)}
 .in-btns{position:absolute;top:50%;right:8px;transform:translateY(-50%);display:flex;align-items:center;gap:4px}
 #clr{display:none;width:24px;height:24px;border:none;border-radius:50%;background:var(--ink-faint);color:var(--surface);font-size:16px;font-weight:700;line-height:1;padding:0;align-items:center;justify-content:center}
 #clr.show{display:flex}
-#scan{width:44px;height:44px;border:none;border-radius:10px;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center}
-#scan:hover{background:var(--surface-2)}
-#scan svg{width:26px;height:26px}
 .count{font-size:13px;color:var(--ink-faint);margin-top:10px;text-align:center}
 .count .err{color:var(--no)}
 
@@ -277,17 +284,43 @@ dialog label{display:grid;gap:4px;font-size:13px;color:var(--ink-soft);font-weig
 .s3n .ok3{position:absolute;left:14%;right:14%;top:14%;display:grid;gap:.6em;opacity:0;animation-name:s3r}
 @keyframes s3r{0%,14%{opacity:0;transform:translateY(.5em)}15.5%,100%{opacity:1;transform:none}}
 .s3n .sbox{background:#fff;border-radius:.6em;padding:.45em .8em;box-shadow:0 .2em .8em rgba(0,0,0,.08);font-size:.9em}
-.s3n .pl{justify-self:start;color:#248A3D;background:rgba(36,138,61,.12);border-radius:2em;padding:.25em .9em;font-weight:600;font-size:.85em}
+.s3n .pl{justify-self:start;color:#1D1D1F;background:#FF9A1F;border-radius:2em;padding:.25em .9em;font-weight:600;font-size:.85em}
 .s3n .cur{animation-name:s3c}
 @keyframes s3c{0%{left:60%;top:88%}5%,6.5%{left:36%;top:29%}6%{transform:scale(.85)}10%,100%{left:70%;top:63%}12%{transform:scale(.85)}12.5%{transform:none}}
 /* 3 escenes de 6 s dins el mateix bucle de 18 s */
 .sc:nth-child(1){--d:0s}.sc:nth-child(2){--d:6s}.sc:nth-child(3){--d:12s}
 @keyframes sc{0%{opacity:0}1.5%,31.5%{opacity:1}33%,100%{opacity:0}}
 
-/* Sessió */
-body{padding-top:84px}
-.top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:flex-end;padding:12px 16px;z-index:40;pointer-events:none}
-.me{pointer-events:auto;position:relative}
+/* Sessió i disposició */
+body{padding:0 calc(20px + env(safe-area-inset-right)) calc(64px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left))}
+.top{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:10px;min-height:68px;max-width:720px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top)) 0 8px}
+.top .search-wrap{flex:1}
+.me{position:relative;margin-left:auto}
+/* Dins de l'app: el cercador és a dalt, la resposta just a sota i l'escàner a baix, a l'abast del polze */
+.app .top{background:var(--bg)}
+.app header{margin-bottom:12px}
+.app .sub{display:none}
+.app h1{font-size:clamp(28px,7.5vw,44px);margin-top:8px}
+.app .ai{margin-top:12px}
+.dins h1,.dins .quick{display:none}
+.dins .ai{min-height:72px;margin:4px 0 0;justify-content:flex-start}
+.dins .ai svg{width:62px;height:70px}
+.dins .bub{max-width:none}
+.resp.gran{display:flex;align-items:center;gap:16px;margin-top:4px;padding:16px;border-radius:22px;text-align:left}
+.resp.si{background:var(--tens);color:#1D1D1F}
+.resp.lliure{background:var(--lliure);color:#fff}
+.resp.gran .ai{flex:none;margin:0;min-height:0;padding:8px;border-radius:18px;background:#fff}
+.resp.gran .bub{display:none}
+.resp.gran .ai:is(.tickle,.angry,.wink,.dizzy) .bub{display:block;position:absolute;left:calc(100% + 10px);top:12px;width:max-content;max-width:210px}
+.ans b{display:block;font-size:clamp(36px,10.5vw,56px);font-weight:800;line-height:1;letter-spacing:-.035em}
+.ans span{display:block;margin-top:8px;font-size:16px;font-weight:600;line-height:1.3}
+.app{--barra:calc(84px + env(safe-area-inset-bottom))}
+body.app{padding-bottom:calc(var(--barra) + 24px)}
+.barra{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 34%);display:flex;justify-content:center;pointer-events:none}
+#scan{pointer-events:auto;width:100%;max-width:420px;min-height:60px;border:none;border-radius:18px;background:#0071E3;color:#fff;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:12px;box-shadow:0 6px 20px rgba(0,60,130,.28);-webkit-tap-highlight-color:transparent}
+#scan:active{transform:scale(.98)}
+#scan svg{width:28px;height:28px;flex:none}
+@media(max-width:600px){.app #meBtn{padding:4px;gap:0}.app #meBtn .nm{display:none}}
 #meBtn{display:flex;align-items:center;gap:8px;border:none;background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 14px 4px 4px;min-height:44px;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep);font-size:15px;font-weight:600}
 .av{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;overflow:hidden;flex:none}
 .av img{width:100%;height:100%;object-fit:cover}
@@ -313,6 +346,7 @@ body{padding-top:84px}
 #pick .err{margin:12px 0 0}
 .mini{border:none;background:none;color:var(--accent);font-size:13px;font-weight:600;padding:6px 4px;min-height:32px}
 .demo-tag{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;border-radius:999px;padding:6px 14px;z-index:30;white-space:nowrap}
+.app .demo-tag{position:static;transform:none;width:max-content;margin:16px auto 0}
 .fp{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .fp button{width:100%;display:flex;align-items:center;gap:12px;text-align:left;border:none;background:var(--surface-2);color:var(--ink);border-radius:10px;padding:12px 14px;font-size:16px;min-height:48px}
 .fp button:hover{box-shadow:inset 0 0 0 2px var(--accent)}
@@ -336,7 +370,7 @@ body{padding-top:84px}
 @media(hover:hover){.bars li:hover .pickg{color:var(--accent)}}
 .gt{margin:0 0 4px;font-weight:600}.gt b{color:var(--ink-soft);margin-right:4px}
 .pr{font-size:16px}
-@media(max-width:480px){.grup+.res .r{text-align:left;flex:1 0 100%}}
+@media(max-width:480px){.res .r{text-align:left;flex:1 0 100%}.res.tap .r a{padding-left:0}}
 .bt{height:12px;margin-top:6px}
 .bt i{display:block;height:100%;min-width:3px;background:var(--accent);border-radius:0 4px 4px 0}
 /* Repetits i altres llengües */
@@ -366,21 +400,30 @@ footer a{color:var(--accent);text-decoration:none}
 </style>
 </head>
 <body>
-<div class="top"><div class="me" id="me" hidden>
-<button type="button" id="meBtn" aria-haspopup="true" aria-expanded="false" aria-controls="menu"><span class="av" id="av"></span><span class="nm" id="meName"></span></button>
+<div class="top">
+<form id="f" class="search-wrap" autocomplete="off" role="search" hidden>
+<input type="search" id="q" placeholder="Títol, autor, ISBN…" aria-label="Cerca" enterkeyhint="search">
+<div class="in-btns">
+<button type="button" id="clr" aria-label="Esborra">&times;</button>
+</div>
+</form>
+<div class="me" id="me" hidden>
+<button type="button" id="meBtn" aria-label="Menú" aria-haspopup="true" aria-expanded="false" aria-controls="menu"><span class="av" id="av"></span><span class="nm" id="meName"></span></button>
 <div id="menu" role="menu" hidden>
 <div class="who"><b id="mName"></b><span id="mMail"></span><small id="mSheet"></small></div>
 <button type="button" role="menuitem" id="mChg">Canviar de full</button>
 <button type="button" role="menuitem" id="mStat">Estadístiques</button>
 <button type="button" role="menuitem" id="mDup">Repetits i altres llengües</button>
 <button type="button" role="menuitem" id="mRel">Actualitza les dades</button>
+<button type="button" role="menuitem" id="mIni">Posa-la a la pantalla d'inici</button>
 <button type="button" role="menuitem" data-guide>Com funciona</button>
 <button type="button" role="menuitem" class="out" id="mOut">Tancar sessió</button>
 </div>
 </div></div>
 <div class="wrap">
 <header>
-<div class="ai" id="ai" aria-live="polite">
+<div class="resp" id="resp" aria-live="polite">
+<div class="ai" id="ai">
 <svg viewBox="0 0 92 104" role="button" tabindex="0" aria-label="Fes pessigolles a l'Ai">
 <defs><linearGradient id="aiG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5AB0FF"/><stop offset="1" stop-color="#2A85F0"/></linearGradient>
 <clipPath id="aiClip"><rect x="8" y="22" width="74" height="68" rx="28"/></clipPath>
@@ -424,6 +467,8 @@ footer a{color:var(--accent);text-decoration:none}
 </svg>
 <div class="bub" id="bub"></div>
 </div>
+<div class="ans" id="ans"></div>
+</div>
 <h1>Ai, saps si he <em>comprat</em> aquest llibre?</h1>
 <p class="sub">Cerca per qualsevol dada del full: ISBN, títol, autor, editorial, matèria… o escaneja el codi de barres.</p>
 </header>
@@ -453,13 +498,6 @@ footer a{color:var(--accent);text-decoration:none}
 </section>
 
 <div id="app" hidden>
-<form id="f" class="search-wrap" autocomplete="off" role="search">
-<input type="search" id="q" placeholder="Escriu o escaneja…" aria-label="Cerca" enterkeyhint="search">
-<div class="in-btns">
-<button type="button" id="clr" aria-label="Esborra">&times;</button>
-<button type="button" id="scan" aria-label="Escaneja el codi de barres" title="Escaneja l'ISBN"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M17 8v8"/></svg></button>
-</div>
-</form>
 <div class="count" id="st" aria-live="polite">Carregant…</div>
 <div class="quick"><button type="button" class="help" id="statB" hidden>Quant hi he gastat?</button><button type="button" class="help" id="dupB" hidden>Què tinc repetit?</button><button type="button" class="help" id="askB" hidden>Fes-me una pregunta</button></div>
 <div id="out"></div>
@@ -468,6 +506,7 @@ footer a{color:var(--accent);text-decoration:none}
 
 <footer><span id="sName"></span><span id="sSep" hidden> · </span><button type="button" data-guide>Com funciona</button> · <a href="privacitat.html" id="privL">Privadesa i galetes</a></footer>
 </div>
+<div class="barra" id="barra" hidden><button type="button" id="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M17 8v8"/></svg><span id="scanT">Escaneja un llibre</span></button></div>
 <div class="demo-tag" id="demoTag" hidden>Mode de prova · dades d'exemple</div>
 
 <div id="fx" aria-hidden="true"></div>
@@ -479,6 +518,15 @@ footer a{color:var(--accent);text-decoration:none}
 <div id="camBox"><video id="cam" playsinline muted></video></div>
 <p class="hint" id="scanMsg">Apunta al codi de barres del llibre.</p>
 <div class="acts"><button type="button" class="link-btn" id="usePhoto">Fes una foto</button><button type="button" class="buy" id="scanClose">Tanca</button></div>
+</form>
+</dialog>
+
+<dialog id="ini" aria-labelledby="iniT">
+<form method="dialog">
+<h2 id="iniT">Posa-la a la pantalla d'inici</h2>
+<p class="hint">S'obrirà com una app, també sense connexió. Fes-ho a casa, amb wifi: obre-la un cop des de la icona, entra-hi i espera que surtin els teus llibres.</p>
+<ol class="steps" id="iniP"></ol>
+<div class="acts"><button type="submit" class="link-btn">Tanca</button><button type="button" class="buy" id="iniB" hidden>Instal·la-la</button></div>
 </form>
 </dialog>
 
@@ -508,7 +556,7 @@ footer a{color:var(--accent);text-decoration:none}
 <div class="pkr hl it"><span class="fileic" style="background:#188038"></span>compres</div>
 <div class="pkr"><span class="fileic" style="background:#188038"></span>Pressupost 2026</div>
 <span class="btnb">Selecciona</span></div>
-<div class="ok3"><div class="sbox"><b>9788413035505</b></div><span class="pl">● Ja està comprat</span></div>
+<div class="ok3"><div class="sbox"><b>9788413035505</b></div><span class="pl">Ja el tens</span></div>
 <svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11-6.5 1 3.8 7-2.8 1.4-3.8-7L4 20z" fill="#fff" stroke="#1D1D1F" stroke-width="1.5" stroke-linejoin="round"/></svg>
 <span class="cap"><b>3</b>Entra amb Google i tria'l</span></div></div>
 </div></div>

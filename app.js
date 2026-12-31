@@ -9,6 +9,8 @@ var SKIP=/^(llegenda|clau web)$/i, MIME='application/vnd.google-apps.spreadsheet
 var $=function(id){return document.getElementById(id)};
 var st=$('st'), out=$('out');
 var books=[], busy=false, SHEET='', lastRaw='', lastIsbn=false, DATA=null, shown=[], picked=null, listY=0;
+var IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+var ICONA=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches, ICONA_IOS=IOS&&ICONA; /* oberta des de la pantalla d'inici */
 var USER=null, FULL=null, TOK=null, TOKEXP=0, tc=null, pending=[];
 var LSU='ai-usuari', LSF='ai-full', LSK='verificador-qui';
 function lsData(){return 'ai-dades:'+SHEET}
@@ -19,6 +21,13 @@ function norm(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\
 function digits(s){return String(s==null?'':s).toUpperCase().replace(/[^0-9X]/g,'')}
 /* La cel·la pot portar text al costat, com «9788413035505 (volum 2)»: només compta l'ISBN */
 function isbnDe(s){var m=String(s==null?'':s).match(/97[89](?:[\s-]?\d){10}(?!\d)/);return m?digits(m[0]):digits(s)}
+/* ISBN sencer i amb el dígit de control correcte */
+function isbnBo(d){
+  var s=0,i;
+  if(/^97[89]\d{10}$/.test(d)){for(i=0;i<13;i++)s+=d[i]*(i%2?3:1);return s%10===0}
+  if(/^\d{9}[\dX]$/.test(d)&&!/^97[89]/.test(d)){for(i=0;i<10;i++)s+=(d[i]==='X'?10:+d[i])*(10-i);return s%11===0}
+  return false;
+}
 function isbn13(d){if(d.length===10){var b='978'+d.slice(0,9),s=0;for(var i=0;i<12;i++)s+=(+b[i])*(i%2?3:1);return b+((10-s%10)%10)}return d}
 var aiEl=$('ai'), bub=$('bub'), aiT;
 var lastMood=['',''], tickling=false;
@@ -47,7 +56,7 @@ function dodge(){
   buzz(done?[40,60,40]:15);
   clearTimeout(aiT);tickling=true;
   if(done){clearTimeout(tapT);tapT=setTimeout(resetTaps,12000)}
-  aiT=setTimeout(function(){tickling=false;mood(lastMood[0],lastMood[1])},done?3500:1500);
+  aiT=setTimeout(function(){tickling=false;pinta()},done?3500:1500);
 }
 function tickle(){
   clearTimeout(aiT);clearTimeout(tapT);tickling=true;
@@ -59,7 +68,7 @@ function tickle(){
   bub.textContent=angry?GRUMPY[grumpyN++%GRUMPY.length]:GIGGLES[Math.floor(Math.random()*GIGGLES.length)];bub.classList.add('show');
   buzz(angry?[220,90,220,90,220]:[25,35,25,35,25,35,25]);
   if(angry){taps=0;dodges=0;setTimeout(goHome,3200)}
-  aiT=setTimeout(function(){tickling=false;bub.classList.remove('angry');mood(lastMood[0],lastMood[1])},angry?4000:1800);
+  aiT=setTimeout(function(){tickling=false;bub.classList.remove('angry');pinta()},angry?4000:1800);
 }
 var aiSvg=aiEl.querySelector('svg');
 var DIZZY=['Ai… m\'encanta viatjar… les guies són al prestatge 91.'];
@@ -122,7 +131,7 @@ function endDrag(e){
   if(sh==='heart'){rain('heart');aiEl.className='ai tickle';bub.textContent='Ooh! Jo també t\'estimo!';buzz([30,60,30,60,120])}
   else if(sh==='peach'){rain('peach');aiEl.className='ai wink';bub.textContent='Uiii, préssecs! Quin estiu més sucós!';buzz([40,40,40])}
   else bub.textContent='Quin viatge més bonic!';
-  aiT=setTimeout(function(){tickling=false;mood(lastMood[0],lastMood[1])},sh?3200:1800);
+  aiT=setTimeout(function(){tickling=false;pinta()},sh?3200:1800);
 }
 aiSvg.addEventListener('pointerup',endDrag);
 aiSvg.addEventListener('pointercancel',endDrag);
@@ -130,12 +139,25 @@ aiSvg.addEventListener('dblclick',function(){placed=false;goHome()});
 aiSvg.addEventListener('click',function(){if(aiSvg._skip){aiSvg._skip=false;return}tickle()});
 aiEl.querySelector('svg').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();tickle()}});
 function mood(state,text){
-  lastMood=[state,text];
+  lastMood=[state,text];diu('');pinta();
+}
+function pinta(){
+  var state=lastMood[0], text=lastMood[1];
+  forma();
   if(tickling)return;
   aiEl.className='ai'+(state?' '+state:'');
   void aiEl.offsetWidth;
   if(text){bub.textContent=text;bub.classList.add('show')}else bub.classList.remove('show');
 }
+/* La resposta gran de dalt: 'si' (taronja, ja el tens) o 'lliure' (verd, no el tens). Buida, torna a parlar la bafarada. */
+function diu(tipus,gran,petit){
+  $('resp').className='resp'+(tipus?' gran '+tipus:'');
+  $('ans').innerHTML=tipus?'<b>'+esc(gran)+'</b><span>'+esc(petit)+'</span>':'';
+  $('scanT').textContent=tipus?'Escaneja\'n un altre':'Escaneja un llibre';
+}
+/* Quan hi ha una cerca o una llista a la vista, l'Ai s'encongeix i el títol s'amaga. */
+function forma(){document.body.classList.toggle('dins',!$('app').hidden&&!!($('q').value.trim()||out.firstChild))}
+new MutationObserver(forma).observe(out,{childList:true});
 function closeD(d){if(d.open){d.close?d.close():d.removeAttribute('open')}}
 function openD(d){d.showModal?d.showModal():d.setAttribute('open','')}
 function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
@@ -144,7 +166,8 @@ function ss(k,v){try{v==null?sessionStorage.removeItem(k):sessionStorage.setItem
 
 /* ---------- Pantalles ---------- */
 function screen(name){
-  $('welcome').hidden=name!=='welcome';$('pick').hidden=name!=='pick';$('app').hidden=name!=='app';
+  $('welcome').hidden=name!=='welcome';$('pick').hidden=name!=='pick';$('app').hidden=$('f').hidden=$('barra').hidden=name!=='app';
+  document.body.classList.toggle('app',name==='app');diu('');forma();
   $('me').hidden=!USER;$('menu').hidden=true;$('meBtn').setAttribute('aria-expanded','false');
 }
 function showUser(){
@@ -183,6 +206,7 @@ function ago(iso){
 function setStatus(extra){
   var n=books.length.toLocaleString('ca')+' llibres';
   var when=DATA?ago(DATA.at):'';
+  if(!extra&&navigator.onLine===false)extra='sense connexió';
   st.innerHTML=esc(n)+(when?' · '+esc(when):'')+(extra?' · '+extra:' · <button type="button" class="mini" data-rel>Actualitza</button>');
 }
 function ingest(json,fromLocal){
@@ -280,6 +304,7 @@ function onTokErr(e){
 /* Demana a Google un permís nou si cal. S'ha de cridar des d'un toc de l'usuari (Google obre una finestra). */
 function withToken(cb,fail){
   if(tokenOk()){cb();return}
+  if(ICONA_IOS){if(navigator.onLine===false)fail&&fail(new Error('No hi ha connexió.'));else entraSencera();return}
   if(!tc){fail&&fail(new Error(navigator.onLine===false?'No hi ha connexió.':'Google encara s\'està carregant. Torna-ho a provar d\'aquí a un moment.'));return}
   pending.push([cb,fail]);
   if(pending.length>1)return;
@@ -308,15 +333,20 @@ function login(){
     return;
   }
   withToken(function(){
-    api('GET','https://www.googleapis.com/oauth2/v3/userinfo').then(function(u){
-      USER={name:u.given_name||u.name||u.email,full:u.name||'',email:u.email||'',sub:u.sub,pic:u.picture||''};
-      lsSet(LSU,JSON.stringify(USER));showUser();
-      return findSaved();
-    }).then(function(f){return f?[f]:findGranted()}).then(function(l){
-      b.disabled=false;
-      if(l.length===1)useSheet(l[0].id,l[0].name,false);else showPick();
-    }).catch(fail);
+    carregaUsuari().then(triaSol).then(function(){b.disabled=false}).catch(fail);
   },fail);
+}
+function carregaUsuari(){
+  return api('GET','https://www.googleapis.com/oauth2/v3/userinfo').then(function(u){
+    USER={name:u.given_name||u.name||u.email,full:u.name||'',email:u.email||'',sub:u.sub,pic:u.picture||''};
+    lsSet(LSU,JSON.stringify(USER));showUser();
+  });
+}
+/* Si la persona només ha triat un full, l'obre; si no, l'hi demana. */
+function triaSol(){
+  return findSaved().then(function(f){return f?[f]:findGranted()}).then(function(l){
+    if(l.length===1)useSheet(l[0].id,l[0].name,false);else showPick();
+  });
 }
 /* La web recorda el full de cada persona dins el mateix fitxer (propietat privada de l'app), així el troba en qualsevol dispositiu. */
 function findSaved(){
@@ -397,13 +427,35 @@ function onPick(data){
    Allà s'obre el selector de Google a pantalla completa i Google torna aquí amb el full triat.
    https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker */
 var UA=navigator.userAgent;
-var FULLPAGE=/iP(hone|ad|od)/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1)||!/Chrome\//.test(UA);
+var FULLPAGE=IOS||!/Chrome\//.test(UA);
 var SSP='ai-tria';
-function openFullPicker(fileId){
-  if(DEMO){openD($('fakePick'));return}
+function nouEstat(){
   var a=new Uint8Array(16);crypto.getRandomValues(a);
   var state=Array.prototype.map.call(a,function(x){return ('0'+x.toString(16)).slice(-2)}).join('');
-  ss(SSP,state);
+  ss(SSP,state);return state;
+}
+/* Oberta des de la icona de l'iPhone, la web no pot rebre la resposta d'una finestra de Google:
+   s'hi entra a pantalla completa, amb la mateixa adreça de retorn que el selector. */
+function entraSencera(){
+  var o={client_id:CONFIG.CLIENT_ID,redirect_uri:location.origin+'/',response_type:'token',scope:SCOPE,state:'e'+nouEstat(),hl:'ca'};
+  if(USER&&USER.email)o.login_hint=USER.email;
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+qs(o));
+}
+function acabaEntrada(r){
+  var fail=function(e){if(USER&&FULL)start(false);else{showWelcome(e.message);mood('no','Uf, no ha anat bé.')}};
+  if(r.error||!r.token){fail(new Error('Google no ha donat permís ('+(r.error||'error')+').'));return}
+  if(r.scope.split(/[\s+]+/).indexOf(DRIVE_FILE)<0){fail(new Error('Cal que marquis la casella que permet a la web obrir el full que triïs.'));return}
+  TOK=r.token;TOKEXP=Date.now()+r.exp*1000;ss('ai-tok',JSON.stringify({t:TOK,e:TOKEXP}));
+  var abans=USER&&USER.sub;
+  carregaUsuari().then(function(){
+    if(FULL&&abans===USER.sub){start(true);return}
+    if(FULL){lsDel('ai-dades:'+FULL.id);lsDel(LSF);FULL=null}
+    return triaSol();
+  }).catch(fail);
+}
+function openFullPicker(fileId){
+  if(DEMO){openD($('fakePick'));return}
+  var state=nouEstat();
   var o={client_id:CONFIG.CLIENT_ID,redirect_uri:location.origin+'/',response_type:'token',scope:DRIVE_FILE,
     prompt:'consent',trigger_onepick:'true',mimetypes:MIME,state:state,hl:'ca'};
   if(USER&&USER.email)o.login_hint=USER.email;
@@ -418,8 +470,9 @@ function pickReturn(){
   history.replaceState(null,'',location.pathname);
   var want=null;try{want=sessionStorage.getItem(SSP)}catch(e){}
   ss(SSP,null);
-  if(!want||want!==g('state'))return null;
-  return {token:g('access_token'),exp:+g('expires_in')||3600,scope:g('scope'),id:g('picked_file_ids').split(',')[0],error:g('error')};
+  var entra=g('state').charAt(0)==='e'&&g('state').length===33;
+  if(!want||want!==(entra?g('state').slice(1):g('state')))return null;
+  return {entra:entra,token:g('access_token'),exp:+g('expires_in')||3600,scope:g('scope'),id:g('picked_file_ids').split(',')[0],error:g('error')};
 }
 function finishPick(r){
   showUser();showPick();
@@ -562,16 +615,17 @@ function germans(h){
   return out;
 }
 function bought(hits,extra){
-  mood('yes','Ja el tens! Surt a '+hits[0].s+(hits.length>1?' i '+(hits.length-1)+' lloc'+(hits.length>2?'s':'')+' més':'')+'.');
-  return '<div class="verdict"><span class="pill" style="--c:var(--ok)"><i></i>Ja està comprat</span><p>'+(hits.length===1?'Surt 1 vegada':'Surt '+hits.length+' vegades')+' al full.'+(extra||'')+'</p></div>';
+  mood('yes','Ja el tens!');
+  var p=hits.map(function(h){return h.s}).filter(function(s,i,t){return t.indexOf(s)===i});
+  diu('si','Ja el tens',(hits.length>1?'Surt '+hits.length+' vegades, a ':'Surt a ')+(p.length>3?p.slice(0,2).join(', ')+' i '+(p.length-2)+' pestanyes més':llista(p))+'.'+(extra||''));
 }
 /* Confirma un llibre triat de la llista: pel seu ISBN o, si la fila no en té, pel mateix títol i autor */
 function confirmBook(b){
   var hits=books.filter(function(x){return x.d===b.d&&(b.d.length>=10||(norm(x.t)===norm(b.t)&&norm(x.a)===norm(b.a)))});
   if(!hits.length)return false;
   clearTimeout(tm);picked=b;
-  out.innerHTML='<button type="button" class="link-btn back">‹ Torna als resultats</button>'+
-    bought(hits,b.d.length>=10?'':' Aquesta fila no té ISBN: comprova que sigui la mateixa edició.')+rows(hits)+germans(b);
+  bought(hits,b.d.length>=10?'':' Aquesta fila no té ISBN: comprova que sigui la mateixa edició.');
+  out.innerHTML='<button type="button" class="link-btn back">‹ Torna als resultats</button>'+rows(hits)+germans(b);
   return true;
 }
 /* ---------- Preguntes amb frases senceres ---------- */
@@ -594,8 +648,8 @@ function respon(p,q){
   lastRaw=q;lastIsbn=false;
   var tema=p.tema?'«'+p.tema+'»':'', tot=[tema].concat(p.filtres).filter(Boolean).join(', ');
   if(!n&&!m){
-    mood('no','Ai, d\'això no en trobo cap!');
-    out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--no)"><i></i>No en trobo cap</span><p>He buscat '+esc(tot)+' als títols, als autors i a les matèries del full. Prova-ho amb una altra paraula.</p></div>'+comTitol(q);
+    mood('dubte','Ai, d\'això no en trobo cap!');
+    out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>No en trobo cap</span><p>He buscat '+esc(tot)+' als títols, als autors i a les matèries del full. Prova-ho amb una altra paraula.</p></div>'+comTitol(q);
     return true;
   }
   /* Primer els segurs; a sota, els que només hi surten per una matèria àmplia. shown els porta tots perquè es puguin tocar. */
@@ -690,14 +744,19 @@ function search(){
   }
   lastRaw=raw;lastIsbn=asIsbn;
   if(!hits.length){
-    mood('no','Ai, aquest no el tinc!');
-    out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--no)"><i></i>No consta</span><p>Cap llibre coincideix amb «'+esc(raw)+'».</p><div class="acts2"><a href="'+esc(aladi(asIsbn?{d:isbn13(d)}:{t:raw}))+'" target="_blank" rel="noopener">Busca\'l a l\'Aladí ↗</a>'+(WRITE?'<button type="button" class="buy" data-new="1">El compro</button>':'')+'</div></div>';
+    /* Verd només amb un ISBN sencer i ben format: una lletra o un número equivocats no han de semblar un «no el tens». */
+    var bo=asIsbn&&isbnBo(d);
+    if(bo){mood('lliure','No el tens!');diu('lliure','No el tens','Aquest ISBN no surt al full.')}
+    else mood('dubte',asIsbn?'Ai, aquest ISBN no quadra!':'Ai, no el trobo!');
+    out.innerHTML='<div class="verdict"><p>'+(bo?'ISBN '+esc(raw):asIsbn?'Hi falta algun número o n\'hi ha un de canviat. Revisa\'l o escaneja el codi de barres.':
+      'Cap llibre coincideix amb «'+esc(raw)+'». Mira que estigui ben escrit o, per estar-ne segur, escaneja\'l.')+'</p>'+
+      (asIsbn&&!bo?'':'<div class="acts2"><a href="'+esc(aladi(asIsbn?{d:isbn13(d)}:{t:raw}))+'" target="_blank" rel="noopener">Busca\'l a l\'Aladí ↗</a>'+(WRITE?'<button type="button" class="buy" data-new="1">El compro</button>':'')+'</div>')+'</div>';
     return;
   }
   shown=hits.slice(0,100);
-  if(asIsbn){out.innerHTML=bought(hits)+rows(shown)+germans(hits[0]);return}
-  mood('many',nomesMat?'D\'aquesta matèria en tinc '+hits.length+'.':hits.length===1?'N\'he trobat un! És aquest?':'N\'he trobat '+hits.length+'. Mira si és algun d\'aquests.');
-  out.innerHTML='<div class="verdict"><span class="pill" style="--c:var(--accent)"><i></i>'+(hits.length===1?'1 coincidència':hits.length+' coincidències')+'</span><p>'+(nomesMat?'Cap coincideix pel títol ni per l\'autor: són llibres d\'aquesta matèria.':hits.length===1?'Toca\'l si és el que busques.':'Toca el que busques per confirmar-lo.')+'</p></div>'+
+  if(asIsbn){bought(hits);out.innerHTML=rows(shown)+germans(hits[0]);return}
+  mood('many',nomesMat?'D\'aquesta matèria en tinc '+num(hits.length)+'.':hits.length===1?'N\'he trobat un! Toca\'l si és aquest.':'N\'he trobat '+num(hits.length)+'. Toca el que busques.');
+  out.innerHTML=(nomesMat?'<p class="hint">Cap coincideix pel títol ni per l\'autor: són llibres d\'aquesta matèria.</p>':'')+
     rows(shown,true)+(hits.length>shown.length?'<p class="more">Es mostren els primers '+shown.length+'. Afina la cerca.</p>':'');
 }
 out.addEventListener('click',function(e){
@@ -711,8 +770,8 @@ out.addEventListener('click',function(e){
     var el=out.querySelector('.pick[data-i="'+i+'"]');if(el)el.focus({preventScroll:true});
   }
 });
-$('f').addEventListener('submit',function(e){e.preventDefault();search();$('q').blur()});
-var tm;$('q').addEventListener('input',function(){clearTimeout(tm);if($('q').value.trim())mood('think','A veure…');tm=setTimeout(search,350)});
+$('f').addEventListener('submit',function(e){e.preventDefault();clearTimeout(tm);search();scrollTo(0,0);$('q').blur()});
+var tm;$('q').addEventListener('input',function(){clearTimeout(tm);if($('q').value.trim())mood('think','A veure…');tm=setTimeout(function(){search();scrollTo(0,0)},350)});
 $('clr').addEventListener('click',function(){$('q').value='';search();$('q').focus()});
 
 /* ---------- Estadístiques ---------- */
@@ -792,7 +851,7 @@ function showDups(){
   clearTimeout(tm);dupOn=true;statOn=false;picked=null;
   var h='<button type="button" class="link-btn back" data-surt>‹ Torna al cercador</button>';
   var plens=DUPM.filter(function(m){return DUPS&&DUPS[m[0]].length});
-  if(!plens.length){mood('yes','No hi trobo res repetit!');out.innerHTML=h+'<div class="verdict dups"><p>Cap llibre del full no surt repetit ni en més d\'una llengua.</p></div>';return}
+  if(!plens.length){mood('many','No hi trobo res repetit!');out.innerHTML=h+'<div class="verdict dups"><p>Cap llibre del full no surt repetit ni en més d\'una llengua.</p></div>';return}
   var m=plens.filter(function(x){return x[0]===dupT})[0]||plens[0], l=DUPS[m[0]];dupT=m[0];
   var cost='', diners=null;
   if(dupT==='repetits'){
@@ -830,7 +889,7 @@ var scanDlg=$('scanDlg'), video=$('cam'), stream=null, timer=null, scanId=0, zxr
 var scanCv=document.createElement('canvas');
 var MSG_APUNTA='Apunta al codi de barres del llibre.', MSG_LLUNY='Allunya una mica el mòbil fins que les barres es vegin nítides.';
 function validIsbn(c){return /^(97[89]\d{10}|\d{9}[\dX])$/.test(c)}
-function found(code){stopCam();closeD(scanDlg);$('q').value=code;search()}
+function found(code){stopCam();closeD(scanDlg);$('q').value=code;search();scrollTo(0,0)}
 function stopCam(){
   scanId++;clearTimeout(timer);timer=null;
   if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
@@ -999,7 +1058,7 @@ $('bf').addEventListener('submit',function(e){
     writeRow(p).then(function(){
       $('bOk').disabled=false;closeD(dlg);
       $('q').value=p.isbn||p.titol;ingest(addLocal(p));
-      mood('yes','Apuntat! Ja surt a COMPRES WEB.');
+      mood('many','Apuntat! Ja surt a COMPRES WEB.');
     }).catch(fail);
   },fail);
 });
@@ -1041,6 +1100,23 @@ function addLocalTo(d,p){
   return d;
 }
 
+/* ---------- Pantalla d'inici i ús sense connexió ---------- */
+var instalar=null;
+addEventListener('beforeinstallprompt',function(e){e.preventDefault();instalar=e});
+$('mIni').hidden=ICONA;
+$('mIni').addEventListener('click',function(){
+  $('menu').hidden=true;
+  var p=IOS?['Obre aquesta web amb el Safari','Prem el botó de compartir, el quadrat amb una fletxa cap amunt','Tria «Afegeix a la pantalla d\'inici»']:
+    instalar?['Prem «Instal·la-la» i accepta']:['Obre el menú del navegador, els tres punts','Tria «Instal·la l\'aplicació» o «Afegeix a la pantalla d\'inici»'];
+  $('iniP').innerHTML=p.map(function(x){return '<li><div><b>'+esc(x)+'</b></div></li>'}).join('');
+  $('iniB').hidden=!instalar;openD($('ini'));
+});
+$('iniB').addEventListener('click',function(){if(instalar){instalar.prompt();instalar=null}closeD($('ini'))});
+/* Desa els fitxers de la web al dispositiu (sw.js). Les dades del full ja es desen a banda. */
+if('serviceWorker' in navigator)try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
+addEventListener('offline',function(){if(books.length&&!busy)setStatus('')});
+addEventListener('online',function(){if(!tc)initGis();if(books.length&&!busy)setStatus('')});
+
 /* ---------- Guia i inici ---------- */
 var guide=$('guide');
 document.addEventListener('click',function(e){if(e.target.closest('[data-guide]')){$('menu').hidden=true;openD(guide)}});
@@ -1050,7 +1126,8 @@ document.querySelectorAll('[data-consulta]').forEach(function(x){x.hidden=WRITE}
 initGis();
 USER=lsJson(LSU);FULL=lsJson(LSF);
 var back=DEMO?null:pickReturn();
-if(USER&&back)finishPick(back);
+if(back&&back.entra)acabaEntrada(back);
+else if(USER&&back)finishPick(back);
 else if(USER&&FULL&&FULL.id){start(false)}
 else if(USER){showUser();showPick()}
 else showWelcome();
