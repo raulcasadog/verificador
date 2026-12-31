@@ -174,7 +174,7 @@ function showUser(){
   if(!USER)return;
   var av=$('av');av.textContent=(USER.name||'?').charAt(0).toUpperCase();
   if(USER.pic){var im=new Image();im.alt='';im.referrerPolicy='no-referrer';im.onload=function(){av.textContent='';av.appendChild(im)};im.src=USER.pic}
-  $('meName').textContent=USER.name;$('mName').textContent=USER.full||USER.name;$('mMail').textContent=USER.email||'';
+  $('mName').textContent=USER.full||USER.name;$('mMail').textContent=USER.email||'';
   $('mSheet').textContent=FULL?'Full: '+FULL.name:'';
   $('sName').textContent=FULL?FULL.name:'';
 }
