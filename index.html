@@ -356,7 +356,7 @@ body.app{padding-bottom:calc(var(--barra) + 24px)}
 .fp i{width:16px;height:20px;border-radius:3px;background:#188038;flex:none}
 .fp small{display:block;font-size:13px;color:var(--ink-soft)}
 /* Estadístiques */
-.quick{display:flex;flex-wrap:wrap;justify-content:center;gap:0 28px;margin-top:4px}.quick .help{margin:0}.quick:has(+#out .stat),.quick:has(+#out .dups),.quick:has(+#out .preg){display:none}
+.quick{display:flex;flex-wrap:wrap;justify-content:center;gap:0 28px;margin-top:4px}.quick .help{margin:0}.quick:has(+#out .stat),.quick:has(+#out .dups),.quick:has(+#out .preg),.quick:has(+#out .arr){display:none}
 .anys{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
 .anys button{border:none;border-radius:999px;background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px var(--sep);font-size:15px;font-weight:600;padding:8px 18px;min-height:44px}
 .anys button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -386,6 +386,27 @@ body.app{padding-bottom:calc(var(--barra) + 24px)}
 .res .ob li{display:block;padding:0;border:none;background:none;position:static}
 .ob b{font-weight:600;color:var(--ink-soft);margin-right:4px}.ob b::first-letter{text-transform:uppercase}.ob .m{display:block;margin:0}
 @media(max-width:480px){.stat{padding:22px 20px}}
+/* Arribades */
+.ar{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin-top:6px;font-size:14px;font-weight:600;line-height:1.35}
+.ar i{width:12px;height:12px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.ar.falta{color:var(--ink-soft)}.ar.falta i{box-shadow:inset 0 0 0 2px var(--ink-faint)}
+.ar .mini{font-size:14px;min-height:44px;margin:-8px 0}
+.arr .card{margin-top:14px}.arr .card h2{font-size:24px}.arr .card p{margin:0 0 14px}
+.arr .link-btn{min-height:44px}
+.arr .sec{margin-top:26px}.arr .sec+.hint{margin-top:4px}
+.arr .res label{display:flex;gap:14px;align-items:flex-start;flex:1 1 100%;cursor:pointer}
+.arr input[type=checkbox]{width:24px;height:24px;min-height:0;margin:0;flex:none;accent-color:var(--accent);padding:0}
+.arr .nota{font-size:14px;font-weight:600;margin-top:4px}
+.arr select,#arrD select,#arrD input{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--surface-2);border:none;border-radius:10px;padding:10px 12px;min-height:46px}
+.arr .res select{margin:0 0 0 38px;width:calc(100% - 38px)}
+.arr .camp{display:grid;gap:6px;font-size:14px;font-weight:600;color:var(--ink-soft);margin:0 0 14px}
+.arr .card .err{margin:10px 0 0}.arr .card .err:empty{margin:0}.arr .card>.hint:last-of-type{margin-bottom:0}.arr .card .row{margin-top:14px}
+.plec{margin-top:18px}.plec summary{display:flex;justify-content:space-between;align-items:center;min-height:48px;cursor:pointer;font-size:17px;font-weight:700;list-style:none}
+.plec summary::-webkit-details-marker{display:none}.plec summary::after{content:"›";font-size:22px;color:var(--accent)}.plec[open] summary::after{transform:rotate(90deg)}
+.plec summary:focus-visible{outline:3px solid var(--accent);border-radius:10px}
+.arr .apunta .buy{width:100%}.arr .buy:disabled,#arrD .buy:disabled{opacity:.5;cursor:default}
+.arr .cdu li{padding:8px 18px;font-size:15px;line-height:1.35}.arr .cdu li span{display:block;font-size:13px;color:var(--ink-faint)}
+.arr .cdu .hint{padding:0 18px 12px}
 /* Preguntes: llista de classificacions */
 .cdu{margin-top:18px;background:var(--surface);border-radius:12px;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep);overflow:hidden}
 .cdu details+details{border-top:1px solid var(--sep)}
@@ -415,6 +436,7 @@ footer a{color:var(--accent);text-decoration:none}
 <div id="menu" role="menu" hidden>
 <div class="who"><span class="av" id="av"></span><div><b id="mName"></b><span id="mMail"></span><small id="mSheet"></small></div></div>
 <button type="button" role="menuitem" id="mChg">Canviar de full</button>
+<button type="button" role="menuitem" id="mArr" hidden>Ha arribat una caixa</button>
 <button type="button" role="menuitem" id="mStat">Estadístiques</button>
 <button type="button" role="menuitem" id="mDup">Repetits i altres llengües</button>
 <button type="button" role="menuitem" id="mRel">Actualitza les dades</button>
@@ -503,7 +525,7 @@ footer a{color:var(--accent);text-decoration:none}
 <div id="app" hidden>
 <div class="count" id="st" aria-live="polite">Carregant…</div>
 <div class="full"><span id="sName"></span> <button type="button" class="mini" id="chg">Canvia de full</button></div>
-<div class="quick"><button type="button" class="help" id="statB" hidden>Quant hi he gastat?</button><button type="button" class="help" id="dupB" hidden>Què tinc repetit?</button><button type="button" class="help" id="askB" hidden>Fes-me una pregunta</button></div>
+<div class="quick"><button type="button" class="help" id="statB" hidden>Quant hi he gastat?</button><button type="button" class="help" id="dupB" hidden>Què tinc repetit?</button><button type="button" class="help" id="askB" hidden>Fes-me una pregunta</button><button type="button" class="help" id="arrB" hidden>Ha arribat una caixa</button></div>
 <div id="out"></div>
 </div>
 </main>
@@ -570,7 +592,7 @@ footer a{color:var(--accent);text-decoration:none}
 <li><div><b>Converteix-lo en full de Google</b><p>Obre'l des de Drive. Si al costat del nom hi posa <code>.XLSX</code>, ves a <code>Fitxer</code> → <code>Desa com a Fulls de càlcul de Google</code>. Se'n crea una còpia nova: treballa sempre amb aquesta.</p></div></li>
 <li><div><b>Entra amb Google i tria'l</b><p>Prem <code>Entra amb Google</code>, després <code>Tria'l del teu Drive</code> i toca el full. Si el tens obert, també en pots enganxar l'enllaç. <span data-consulta>Quan entris amb el mateix compte en un altre dispositiu, ja el trobarà.</span><span data-escriure hidden>La web se'n recordarà, també a l'ordinador o a un altre mòbil.</span></p></div></li>
 </ol>
-<p class="why">La web només pot obrir el full que tries, cap altre fitxer del teu Drive. <span data-consulta>Només el consulta: no hi canvia ni hi afegeix res.</span><span data-escriure hidden>El botó "El compro" hi afegeix files a una pestanya nova, <code>COMPRES WEB</code>, i no toca res més.</span> Si un company fa servir el mateix full, comparteix-l'hi des de Google Drive i que el triï ell també.</p>
+<p class="why">La web només pot obrir el full que tries, cap altre fitxer del teu Drive. <span data-consulta>Només hi canvia una cosa, i quan tu ho confirmes: el color de l'ISBN dels llibres que han arribat. No hi esborra mai res.</span><span data-escriure hidden>El botó "El compro" hi afegeix files a una pestanya nova, <code>COMPRES WEB</code>, i no toca res més.</span> Si un company fa servir el mateix full, comparteix-l'hi des de Google Drive i que el triï ell també.</p>
 <div class="acts"><button type="submit" class="buy">Entesos</button></div>
 </form>
 </dialog>
@@ -588,6 +610,17 @@ footer a{color:var(--accent);text-decoration:none}
 <label>Notes<input id="bNotes" maxlength="300"></label>
 <span id="bMsg" class="err" aria-live="polite"></span>
 <div class="acts"><button type="button" class="link-btn" id="bCancel">Cancel·la</button><button type="submit" class="buy" id="bOk">Desa</button></div>
+</form>
+</dialog>
+
+<dialog id="arrD" aria-labelledby="arrT">
+<form id="arrF" method="dialog">
+<h2 id="arrT">Ha arribat?</h2>
+<p class="hint" id="arrL"></p>
+<label>Estat<select id="arrS"></select></label>
+<label id="arrNL" hidden>Nom del lot nou<input id="arrN" maxlength="40" placeholder="Lot 9 - 2026"></label>
+<span id="arrM" class="err" aria-live="polite"></span>
+<div class="acts"><button type="button" class="link-btn" id="arrX">Cancel·la</button><button type="submit" class="buy" id="arrO">Desa</button></div>
 </form>
 </dialog>
 
@@ -610,6 +643,7 @@ footer a{color:var(--accent);text-decoration:none}
 <script src="estadistiques.js"></script>
 <script src="edicions.js"></script>
 <script src="preguntes.js"></script>
+<script src="arribades.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
