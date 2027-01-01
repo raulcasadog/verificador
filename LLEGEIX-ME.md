@@ -9,6 +9,7 @@ Fitxers (s'han de pujar **tots**, a la mateixa carpeta):
 - `edicions.js`: llibres repetits (mateix ISBN), edicions en altres llengües i altres edicions. Tot es dedueix del full: autor, títol (amb una llista de paraules equivalents en català, castellà, anglès i una mica de francès) i llengua (signatura, «traducció de…», paraules del títol, editorial). Si un títol canvia molt en traduir-lo, no el lliga; si dubta, diu «probable» o «potser». S'obre amb «Què tinc repetit?», amb el menú o escrivint «@ai repetits». A «Mateix ISBN» suma el que han costat els repetits (sense la primera compra); si una fila no té preu, agafa el d'una altra del mateix ISBN.
 - `escaner.js`: el lector de codis de barres · `lector.js`: el segon lector, per a codis desenfocats · `lletra.woff2` i `lletra-ext.woff2`: la lletra
 - `sw.js`: desa els fitxers de la web al dispositiu perquè s'obri sense connexió. No hi ha cap número de versió per canviar, però **si afegeixes un fitxer nou a la web, posa'l també a la llista de dalt de tot**. Un canvi publicat es veu la segona vegada que s'obre la web amb connexió (la primera el baixa)
+- `arribades.js`: llegeix l'Excel d'una caixa (`.xlsx` o `.csv`, sense cap biblioteca externa), el compara amb el full i interpreta els colors. Vegeu *Arribades*
 - `manifest.webmanifest` i `icona-*.png`: el nom i la icona quan es posa a la pantalla d'inici
 - `privacitat.html`: privadesa i galetes · `llicencies/`: llicències de l'escàner i de la lletra
 
@@ -26,8 +27,8 @@ Botó **Menú** (a dalt a la dreta): **Canviar de full** (també a la pantalla i
 
 Coses que convé saber:
 
-- **Només consulta.** La web llegeix el full i no hi canvia res. «El compro» està desactivat amb `ESCRIURE:false` a `config.js` (vegeu *Tornar a activar «El compro»*).
-- **Permís mínim.** La web només demana el permís `drive.file`: dona accés només al full que la persona tria, a cap altre fitxer. La finestra de Google parlarà de veure i també d'editar, perquè aquest permís no existeix en versió de només lectura; la web no fa servir l'edició. Els permisos de Google que són només de lectura donarien accés a tots els fulls de la persona i demanarien una revisió de Google. Per això no hi ha opció d'escriure un enllaç sense passar pel selector: el selector és el que dona el permís sobre aquell full.
+- **Què pot escriure.** Només les arribades (vegeu *Arribades*). «El compro» està desactivat amb `ESCRIURE:false` a `config.js` (vegeu *Tornar a activar «El compro»*).
+- **Permís mínim.** La web només demana el permís `drive.file`: dona accés només al full que la persona tria, a cap altre fitxer. La finestra de Google parlarà de veure i també d'editar, perquè aquest permís no existeix en versió de només lectura; la web només fa servir l'edició per a les arribades. Els permisos de Google que són només de lectura donarien accés a tots els fulls de la persona i demanarien una revisió de Google. Per això no hi ha opció d'escriure un enllaç sense passar pel selector: el selector és el que dona el permís sobre aquell full.
 - **A la fira, sense cobertura.** Les dades i la mateixa web es guarden al mòbil. En obrir-la, la cerca i l'escàner funcionen a l'instant amb l'última còpia, i la línia de sota el cercador diu de quan són («actualitzat fa 2 h · Actualitza»).
 - **Pantalla d'inici.** Al menú, «Posa-la a la pantalla d'inici». A l'iPhone, la icona no comparteix dades amb el Safari: el primer cop s'ha d'entrar i triar el full des de la icona, amb connexió. Des de la icona, l'entrada amb Google es fa a pantalla completa (`entraSencera`), amb la mateixa *URI de redirecció* que el selector.
 - **Colors de la resposta.** Taronja: ja el tens. Verd: no el tens, només amb un ISBN sencer i correcte. Si una cerca per paraules no troba res, la resposta és neutra («no el trobo»), perquè podria ser un error en escriure.
@@ -98,15 +99,29 @@ var CONFIG={
   CLIENT_ID:'',   // ID de client OAuth
   API_KEY:'',     // Clau d'API
   APP_ID:'',      // Número del projecte
-  ESCRIURE:false  // La web només consulta el full
+  ARRIBADES:true, // La web pot marcar les arribades al full
+  ESCRIURE:false  // «El compro», desactivat
 };
 ```
 
-Enganxa-hi els tres primers valors, deixa `ESCRIURE` com està, desa i torna a pujar `config.js`. Omple també els camps en groc de `privacitat.html` (data, responsable i correu de contacte).
+Enganxa-hi els tres primers valors, deixa `ARRIBADES` i `ESCRIURE` com estan, desa i torna a pujar `config.js`. Omple també els camps en groc de `privacitat.html` (data, responsable i correu de contacte).
 
 ### 8. Prova-ho
 
 Obre `LA_TEVA_WEB` al mòbil, entra amb Google, tria el full, cerca un ISBN que tinguis i un que no, i prova l'escàner.
+
+## Arribades
+
+Un llibre consta com a arribat quan **la cel·la del seu ISBN està pintada**. El color diu el lot, segons la pestanya `Llegenda` (columna A: nom del lot, amb la cel·la pintada del seu color). La web fa servir aquest mateix sistema, de manera que es pot pintar tant des del full com des de la web.
+
+- Si tota la fila està pintada, només compta quan el color és a la `Llegenda`. Un ISBN pintat d'un color que no hi és surt com a arribat, «en un lot que no és a la Llegenda».
+- Si dos lots tenen el mateix color, es descarta el que no pot ser per l'any de la pestanya; si encara hi ha dubte, es mostren tots dos.
+- Un color sense nom a la `Llegenda` és del nom de sota, si aquell no en té.
+- Si al full no hi ha cap arribada marcada, els resultats no en diuen res.
+
+**Ha arribat una caixa** (menú i pantalla inicial): es tria l'Excel i la web busca cada llibre per l'ISBN i, si no el troba, pel títol i l'autor. El que no quadra del tot surt a «Per revisar». Les línies amb 0 exemplars no compten. En confirmar, torna a llegir el full, en fa una còpia al Drive i pinta els ISBN. Es pot desfer l'última caixa, i cada llibre té un botó «Esmena».
+
+**Què pot canviar al full:** la funció `permesa()` d'`app.js` bloqueja qualsevol petició que no sigui pintar una cel·la, afegir un nom a la `Llegenda` o copiar el full. Amb `ARRIBADES:false` a `config.js`, la web no hi escriu res.
 
 ## Tornar a activar «El compro»
 
@@ -115,7 +130,7 @@ A `config.js`, canvia `ESCRIURE:false` per `ESCRIURE:true`. Aleshores la web:
 - mostra el botó **El compro**, que afegeix una fila a la pestanya `COMPRES WEB` (la crea si no hi és);
 - desa una marca invisible al fitxer per recordar el full en altres dispositius.
 
-Abans de fer-ho, **canvia també `privacitat.html`**, que ara diu que la web no escriu res al full.
+Abans de fer-ho, **canvia també `privacitat.html`**, que ara diu que la web només hi apunta arribades.
 
 ## Seguretat
 

@@ -1,11 +1,12 @@
 (function(){
 var DEMO=!CONFIG.CLIENT_ID||location.hash==='#demo';
-var WRITE=CONFIG.ESCRIURE===true; /* Si no és true, la web només llegeix. */
+var WRITE=CONFIG.ESCRIURE===true; /* Si no és true, no hi ha «El compro». */
+var ARR=CONFIG.ARRIBADES===true;  /* Si és true, la web pot apuntar arribades: pinta la cel·la de l'ISBN, i prou (vegeu permesa). */
 var DRIVE_FILE='https://www.googleapis.com/auth/drive.file';
 var SCOPE='openid email profile '+DRIVE_FILE;
 var SHEETS='https://sheets.googleapis.com/v4/spreadsheets/', DRIVE='https://www.googleapis.com/drive/v3/files';
 var WEB_SHEET='COMPRES WEB', WEB_HEADER=['Data','ISBN','Títol','Autor/a','Exemplars','Qui el compra','Notes'];
-var SKIP=/^(llegenda|clau web)$/i, MIME='application/vnd.google-apps.spreadsheet';
+var SKIP=/^(llegenda|clau web)$/i, LLEG=/^llegenda$/i, MIME='application/vnd.google-apps.spreadsheet';
 var $=function(id){return document.getElementById(id)};
 var st=$('st'), out=$('out');
 var books=[], busy=false, SHEET='', lastRaw='', lastIsbn=false, DATA=null, shown=[], picked=null, listY=0;
@@ -217,17 +218,22 @@ function ingest(json,fromLocal){
     var ex=sh.ex.map(function(h,j){return [h,r[4][j]]}).filter(function(e){return e[1]!==''&&e[1]!=null});
     return {t:r[1],a:r[2],i:String(r[3]).replace(/^ISBN\s*-?\s*/i,''),y:r[7]||'',e:r[8]||'',d:dd.length>=10?isbn13(dd):dd,s:sh.n,k:sh.k,sig:r[9]||'',v:(String(r[3]).match(/\(.*\)/)||[''])[0],ex:ex,qui:r[5]||'',
       h:norm(r[1]+' '+r[2]+' '+r[3]+' '+(r[6]||'')+' '+sh.n),m:MATERIES.de(r[9],r[10]),sg:!!r[9],
-      g:DESPESA.grup(r[9],r[10]),p:DESPESA.numero(r[11]),u:r[12]==null?1:r[12],yc:DESPESA.any(sh.n)};
+      g:DESPESA.grup(r[9],r[10]),p:DESPESA.numero(r[11]),u:r[12]==null?1:r[12],yc:DESPESA.any(sh.n),
+      f:r[13],c:r[14]||'',ar:d.colors&&r[13]!=null?ARRIBADES.estat(r[14]||'',!!r[15],DESPESA.any(sh.n),d.leg||[]):null};
   });
   /* El mateix ISBN pot sortir amb signatura en una pestanya i sense en una altra: la matèria de la signatura és més precisa */
   var perIsbn={}, grupIsbn={};
   books.forEach(function(b){if(b.m&&b.d.length>=10&&(b.sg||!perIsbn[b.d]))perIsbn[b.d]=b.m;if(b.g&&b.d.length>=10&&(b.sg||!grupIsbn[b.d]))grupIsbn[b.d]=b.g});
   books.forEach(function(b){if(!b.sg&&perIsbn[b.d])b.m=perIsbn[b.d];if(!b.g)b.g=grupIsbn[b.d]||'';b.mw=b.m?' '+norm(b.m.w)+' ':''});
   DUPS=EDICIONS.analitza(books);
+  /* Qui no marca mai les arribades al full no ha de veure «no consta» a tot arreu */
+  hiHaArr=books.some(function(b){return b.ar&&b.ar.ok});
   setStatus(fromLocal?'actualitzant…':'');
+  $('arrB').hidden=$('mArr').hidden=!ARR;
   $('statB').hidden=!books.some(function(b){return !isNaN(b.p)});
   $('askB').hidden=!books.length;
   $('dupB').hidden=!(DUPS.repetits.length||DUPS.llengues.length||DUPS.edicions.length);
+  if(arrOn){if(arrOn==='inici')showArr();return}
   if(statOn){if(statG===null)showStats();else showGrup();return}
   if(dupOn&&!picked){showDups();return}
   if(!$('q').value.trim())mood('','Hola! Soc l\'Ai. Quin llibre busquem?');
@@ -255,7 +261,7 @@ function build(title,names,grids){
     var cY=find(/^any/), cP=find(/^publicacio/), cE=find(/^(editorial|editornom)/), cS=find(/^(signatura|topografic|cdu)/), cM=find(/^materi/), cD=DESPESA.columnes(nh);
     var cEx=[];nh.forEach(function(x,i){if(/^(unitats|exemplars)/.test(x))cEx.push(i)});
     var idx=sheets.length;
-    sheets.push({n:name,k:kind(name),ex:cEx.map(function(i){return head[i]})});
+    sheets.push({n:name,k:kind(name),ex:cEx.map(function(i){return head[i]}),cI:cI,cT:cT});
     var cell=function(row,i){return i>=0?String(row[i]==null?'':row[i]).trim():''};
     for(var r=h+1;r<v.length;r++){
       var row=v[r]||[];
@@ -267,7 +273,7 @@ function build(title,names,grids){
            .map(function(c){return String(c).trim()}).join(' ').slice(0,250),
         year(cell(row,cY))||year(cell(row,cP)),
         cell(row,cE).replace(/[,.;:]+$/,''),cell(row,cS),cell(row,cM),
-        cell(row,cD.p),DESPESA.unitats(cD.u.map(function(i){return cell(row,i)}))]);
+        cell(row,cD.p),DESPESA.unitats(cD.u.map(function(i){return cell(row,i)})),r]);
     }
   });
   return {at:new Date().toISOString(),name:title,tabs:names,sheets:sheets,rows:rows};
@@ -311,8 +317,8 @@ function withToken(cb,fail){
   try{tc.requestAccessToken({prompt:'',login_hint:(USER&&USER.email)||''})}catch(e){flush(new Error('No s\'ha pogut obrir Google.'))}
 }
 function api(method,url,body){
-  /* En mode de només consulta no surt cap petició que pugui canviar res a Google. */
-  if(!WRITE&&method!=='GET')return Promise.reject(new Error('Aquesta web només consulta el full, no hi escriu.'));
+  /* L'únic que pot canviar res a Google és el que permesa() deixa passar. */
+  if(!WRITE&&method!=='GET'&&!permesa(method,url,body))return Promise.reject(new Error('Aquesta web no pot fer aquest canvi al full.'));
   return fetch(url,{method:method,headers:body?{Authorization:'Bearer '+TOK,'Content-Type':'application/json'}:{Authorization:'Bearer '+TOK},body:body?JSON.stringify(body):undefined})
     .then(function(r){
       if(r.status===401)dropToken();
@@ -357,9 +363,12 @@ function findSaved(){
 }
 /* Fulls que la persona ja havia triat, en aquest dispositiu o en un altre: amb drive.file, Google només llista aquests. */
 function findGranted(){
-  return api('GET',DRIVE+'?'+qs({q:"trashed=false and mimeType='"+MIME+"'",fields:'files(id,name)',pageSize:10,
+  return api('GET',DRIVE+'?'+qs({q:"trashed=false and mimeType='"+MIME+"'",fields:'files(id,name,appProperties)',pageSize:50,
     orderBy:'modifiedTime desc',supportsAllDrives:'true',includeItemsFromAllDrives:'true'}))
-    .then(function(j){return j.files||[]}).catch(function(){return []});
+    .then(function(j){
+      /* Les còpies de seguretat que fa la web no són un full per triar */
+      return (j.files||[]).filter(function(f){return !(f.appProperties&&f.appProperties.aiCopia)}).slice(0,10);
+    }).catch(function(){return []});
 }
 function showGranted(l){
   $('gr').hidden=!l.length;
@@ -376,15 +385,15 @@ function rememberSheet(id,oldId){
 }
 function logout(){
   if(SHEET)lsDel(lsData());
-  lsDel(LSU);lsDel(LSF);lsDel(LSK);dropToken();
-  FULL=null;SHEET='';books=[];statOn=dupOn=false;DATA=null;out.innerHTML='';$('q').value='';
+  lsDel(LSU);lsDel(LSF);lsDel(LSK);lsDel(LSC);dropToken();
+  FULL=null;SHEET='';books=[];statOn=dupOn=arrOn=false;DATA=null;out.innerHTML='';$('q').value='';
   showUser();showWelcome();
 }
 $('gIn').addEventListener('click',login);
 $('mOut').addEventListener('click',logout);
 $('mChg').addEventListener('click',function(){showPick()});
 $('chg').addEventListener('click',function(){showPick();scrollTo(0,0)});
-$('pBack').addEventListener('click',function(){screen('app');if($('q').value.trim()&&books.length)search();else{out.innerHTML='';statOn=dupOn=false;mood('','Hola! Soc l\'Ai. Quin llibre busquem?')}});
+$('pBack').addEventListener('click',function(){screen('app');if($('q').value.trim()&&books.length)search();else{out.innerHTML='';statOn=dupOn=arrOn=false;mood('','Hola! Soc l\'Ai. Quin llibre busquem?')}});
 
 /* ---------- Selector de Drive (Google Picker) ---------- */
 var pickerP=null;
@@ -522,7 +531,7 @@ function useSheet(id,name,isNew){
   start(true);
 }
 function start(canAsk){
-  SHEET=FULL.id;books=[];statOn=dupOn=false;$('statB').hidden=$('dupB').hidden=$('askB').hidden=true;DATA=null;out.innerHTML='';
+  SHEET=FULL.id;books=[];statOn=dupOn=arrOn=false;$('statB').hidden=$('dupB').hidden=$('askB').hidden=true;DATA=null;out.innerHTML='';
   showUser();screen('app');
   var saved=lsGet(lsData());
   if(saved){try{ingest(saved,tokenOk())}catch(e){}}
@@ -533,7 +542,7 @@ function start(canAsk){
 function fetchData(id){
   if(DEMO)return new Promise(function(res,rej){setTimeout(function(){
     if(id!=='demo-compres'){var e=new Error('Aquest full no té cap pestanya amb una columna «Títol».');e.status=422;rej(e);return}
-    var s=demoSheets();res(mergeLocal(build('Compres biblioteca',s.names,s.grids)))},600)});
+    var s=demoSheets();res(demoColors(mergeLocal(build('Compres biblioteca',s.names,s.grids))))},600)});
   var base=SHEETS+encodeURIComponent(id);
   return api('GET',base+'?fields='+encodeURIComponent('properties.title,sheets.properties.title')).then(function(meta){
     var names=(meta.sheets||[]).map(function(s){return s.properties.title});
@@ -542,7 +551,8 @@ function fetchData(id){
     var q=want.map(function(n){return 'ranges='+encodeURIComponent("'"+n.replace(/'/g,"''")+"'")}).join('&');
     return api('GET',base+'/values:batchGet?'+q+'&valueRenderOption=FORMATTED_VALUE&majorDimension=ROWS').then(function(v){
       var grids=(v.valueRanges||[]).map(function(r){return r.values||[]});
-      var d=build(meta.properties.title,want,grids);d.tabs=names;return d;
+      var d=build(meta.properties.title,want,grids);d.tabs=names;
+      return ARR?llegeixColors(base,d,names):d;
     });
   });
 }
@@ -601,7 +611,7 @@ function rows(list,tap,preu,des){
     var ex=exText(h);
     var meta=[h.e,h.y,h.i?'ISBN '+h.i:''].filter(Boolean).join(' · ');
     var t=esc(h.t||'(sense títol)');
-    return '<li><div class="l"><div class="t">'+(tap?'<button type="button" class="pick" data-i="'+(i+(des||0))+'">'+t+'</button>':t)+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+(h.m?'<div class="m mat">'+esc(h.m.t)+'</div>':'')+(tap?tags(h):'')+'</div>'+
+    return '<li><div class="l"><div class="t">'+(tap?'<button type="button" class="pick" data-i="'+(i+(des||0))+'">'+t+'</button>':t)+'</div>'+(h.a?'<div class="a">'+esc(h.a)+'</div>':'')+(meta?'<div class="m">'+esc(meta)+'</div>':'')+(h.m?'<div class="m mat">'+esc(h.m.t)+'</div>':'')+arrText(h,!tap&&!preu)+(tap?tags(h):'')+'</div>'+
       '<div class="r">'+(preu?'<b class="pr">'+eurosC(h.p)+(h.u===1?'':' × '+num(h.u))+'</b><br>':'')+'<b>'+esc(where)+'</b>'+(ex?'<br>'+esc(ex):'')+(h.qui?'<br>'+esc(h.qui):'')+'<br><a href="'+esc(aladi(h))+'" target="_blank" rel="noopener">Aladí ↗</a></div></li>';
   }).join('')+'</ul>';
 }
@@ -618,7 +628,7 @@ function germans(h){
 function bought(hits,extra){
   mood('yes','Ja el tens!');
   var p=hits.map(function(h){return h.s}).filter(function(s,i,t){return t.indexOf(s)===i});
-  diu('si','Ja el tens',(hits.length>1?'Surt '+hits.length+' vegades, a ':'Surt a ')+(p.length>3?p.slice(0,2).join(', ')+' i '+(p.length-2)+' pestanyes més':llista(p))+'.'+(extra||''));
+  diu('si','Ja el tens',(hits.length>1?'Surt '+hits.length+' vegades, a ':'Surt a ')+(p.length>3?p.slice(0,2).join(', ')+' i '+(p.length-2)+' pestanyes més':llista(p))+'.'+arrFrase(hits)+(extra||''));
 }
 /* Confirma un llibre triat de la llista: pel seu ISBN o, si la fila no en té, pel mateix títol i autor */
 function confirmBook(b){
@@ -725,7 +735,7 @@ function diuNumero(q){
   }).join('')+'</ul><p class="more">Són números generals. Els llibres infantils porten una «I» al davant.</p>';
 }
 function search(){
-  picked=null;statOn=dupOn=false;
+  picked=null;statOn=dupOn=arrOn=false;
   var raw=$('q').value.trim();
   $('clr').classList.toggle('show',!!raw);
   if(raw.charAt(0)==='@'){askAi(raw.replace(/^@\s*(ai?(?![a-zà-ú]))?[\s:,]*/i,''));return}
@@ -773,7 +783,7 @@ out.addEventListener('click',function(e){
   if(p&&p.dataset.i){
     var y=scrollY;
     if(confirmBook(shown[+p.dataset.i])){listY=y;scrollTo(0,0);out.querySelector('.back').focus({preventScroll:true})}
-  }else if(e.target.closest('.back:not([data-surt]):not([data-graf])')){
+  }else if(e.target.closest('.back:not([data-surt]):not([data-graf]):not([data-altra])')){
     var i=shown.indexOf(picked);if(dupOn)showDups();else search();scrollTo(0,listY);
     var el=out.querySelector('.pick[data-i="'+i+'"]');if(el)el.focus({preventScroll:true});
   }
@@ -788,7 +798,7 @@ function euros(n){return Math.round(n).toLocaleString('ca',{useGrouping:'always'
 function eurosC(n){return n.toLocaleString('ca',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
 function num(n){return n.toLocaleString('ca',{useGrouping:'always'})}
 function showStats(){
-  clearTimeout(tm);statOn=true;statG=null;dupOn=false;picked=null;
+  clearTimeout(tm);statOn=true;statG=null;dupOn=arrOn=false;picked=null;
   var anys=[];
   books.forEach(function(b){if(b.yc&&!isNaN(b.p)&&anys.indexOf(b.yc)<0)anys.push(b.yc)});
   anys.sort();
@@ -856,7 +866,7 @@ var DUPM=[['llengues','Altres llengües','La mateixa obra en més d\'una llengua
   ['edicions','Altres edicions','Mateix autor, títol i llengua, però amb un altre ISBN. Pot ser una altra edició o un altre volum.']];
 function llocs(f){return llista(f.map(function(b){var e=exText(b);return b.s+(e?' ('+e+')':'')}))}
 function showDups(){
-  clearTimeout(tm);dupOn=true;statOn=false;picked=null;
+  clearTimeout(tm);dupOn=true;statOn=arrOn=false;picked=null;
   var h='<button type="button" class="link-btn back" data-surt>‹ Torna al cercador</button>';
   var plens=DUPM.filter(function(m){return DUPS&&DUPS[m[0]].length});
   if(!plens.length){mood('many','No hi trobo res repetit!');out.innerHTML=h+'<div class="verdict dups"><p>Cap llibre del full no surt repetit ni en més d\'una llengua.</p></div>';return}
@@ -891,6 +901,351 @@ out.addEventListener('click',function(e){
 });
 $('dupB').addEventListener('click',obreDups);
 $('mDup').addEventListener('click',function(){if(FULL&&SHEET)obreDups()});
+
+/* ---------- Arribades ----------
+   Un llibre ha arribat quan la cel·la del seu ISBN està pintada; el color diu el lot, segons la pestanya «Llegenda».
+   La web fa servir el mateix sistema: només pinta o despinta aquesta cel·la. */
+var arrOn=false, hiHaArr=false, caixa=null, LSC='ai-caixa';
+ARRIBADES.ini({isbnDe:isbnDe,isbnBo:isbnBo,isbn13:isbn13});
+function lletra(i){var s='';for(i++;i>0;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s}
+function rang(n){return "'"+n.replace(/'/g,"''")+"'"}
+/* Únics canvis que la web pot fer: pintar cel·les d'una en una, afegir un nom de lot a la «Llegenda» i copiar el full. */
+function permesa(method,url,body){
+  if(!ARR||!SHEET||method!=='POST'||!body)return false;
+  if(url.indexOf(DRIVE+'/'+encodeURIComponent(SHEET)+'/copy?')===0)return true;
+  if(url!==SHEETS+encodeURIComponent(SHEET)+':batchUpdate')return false;
+  var gl=DATA&&DATA.legId;
+  return Object.keys(body).join()==='requests'&&body.requests.every(function(q){
+    var k=Object.keys(q).join(), x=q[k];
+    if(k==='addSheet')return gl==null&&LLEG.test(x.properties.title);
+    if(k==='updateCells')return gl!=null&&x.start.sheetId===gl&&x.rows.length===1&&x.rows[0].values.length===1;
+    var r=x.range;
+    return k==='repeatCell'&&x.fields==='userEnteredFormat.backgroundColorStyle'&&r.sheetId!=null&&r.endRowIndex-r.startRowIndex===1&&r.endColumnIndex-r.startColumnIndex===1;
+  });
+}
+/* Afegeix a les dades el color de cada ISBN i els noms dels lots. Si falla, la cerca continua igual, sense arribades. */
+function llegeixColors(base,d,names){
+  var leg=names.filter(function(n){return LLEG.test(n)})[0], r=[], on=[];
+  d.sheets.forEach(function(s,i){
+    if(s.cI<0)return;
+    r.push(rang(s.n)+'!'+lletra(s.cI)+':'+lletra(s.cI));on.push([i,14]);
+    if(s.cT>=0&&s.cT!==s.cI){r.push(rang(s.n)+'!'+lletra(s.cT)+':'+lletra(s.cT));on.push([i,15])}
+  });
+  if(leg)r.push(rang(leg)+'!A1:A200');
+  if(!r.length)return d;
+  var crida=function(rs,camps){return api('GET',base+'?'+rs.map(function(x){return 'ranges='+encodeURIComponent(x)}).join('&')+'&fields='+encodeURIComponent(camps))};
+  var COL='effectiveFormat(backgroundColor)';
+  return Promise.all([crida(r,'sheets(properties(sheetId,title),data(startRow,startColumn,rowData(values('+COL+'))))'),
+    leg?api('GET',base+'/values/'+encodeURIComponent(rang(leg)+'!A1:A200')):null]).then(function(a){
+    var per={};
+    (a[0].sheets||[]).forEach(function(s){
+      var t=per[s.properties.title]={id:s.properties.sheetId,c:{}};
+      (s.data||[]).forEach(function(g){
+        var c=t.c[g.startColumn||0]={}, f0=g.startRow||0;
+        (g.rowData||[]).forEach(function(x,i){var v=x.values&&x.values[0], h=v&&v.effectiveFormat&&ARRIBADES.hex(v.effectiveFormat.backgroundColor);if(h)c[f0+i]=h});
+      });
+    });
+    d.sheets.forEach(function(s){if(per[s.n])s.id=per[s.n].id});
+    d.rows.forEach(function(x){
+      var s=d.sheets[x[0]], c=per[s.n]&&per[s.n].c;if(!c||s.cI<0)return;
+      var h=(c[s.cI]||{})[x[13]]||'';
+      x[14]=h;x[15]=h&&s.cT>=0&&(c[s.cT]||{})[x[13]]===h?1:0;
+    });
+    if(leg&&per[leg]){
+      d.legId=per[leg].id;
+      var txt=(a[1]&&a[1].values)||[], cl=per[leg].c[0]||{}, n=Math.max(txt.length,Math.max.apply(null,[-1].concat(Object.keys(cl).map(Number)))+1), f=[];
+      for(var i=0;i<n;i++)f.push([(txt[i]||[])[0]||'',cl[i]||'']);
+      d.leg=ARRIBADES.llegenda(f);d.legN=n;
+    }else d.leg=[];
+    d.colors=true;
+    return d;
+  }).catch(function(e){if(e.status===401)throw e;return d});
+}
+function nomLot(ar){return ar.lots.length?ar.lots.join(' o '):'un lot que no és a la Llegenda'}
+function arrText(h,edita){
+  if(!h.ar||!(hiHaArr||edita&&ARR))return '';
+  var b=edita&&ARR&&h.f!=null?'<button type="button" class="mini" data-arr="'+books.indexOf(h)+'">'+(h.ar.ok?'Esmena':'Marca que ha arribat')+'</button>':'';
+  return h.ar.ok?'<div class="ar"><i style="background:#'+esc(h.ar.c)+'"></i><span>Ha arribat · '+esc(nomLot(h.ar))+'</span>'+b+'</div>':
+    '<div class="ar falta"><i></i><span>No consta que hagi arribat</span>'+b+'</div>';
+}
+/* Al costat de «Ja el tens»: si ha arribat o no */
+function arrFrase(hits){
+  var l=hits.filter(function(h){return h.ar&&(h.ar.ok||h.u!==0)}), n=l.filter(function(h){return h.ar.ok}).length;
+  if(!hiHaArr||!l.length)return '';
+  return n===l.length?' Ja ha arribat.':n?' N\'ha arribat '+n+' de '+l.length+'.':' Encara no consta que hagi arribat.';
+}
+
+/* ---------- Escriure al full ---------- */
+function errEscriu(e){
+  return e.status===403?'No tens permís per editar aquest full. Demana a qui l\'ha creat que te\'l comparteixi com a Editor.':
+    navigator.onLine===false?'No hi ha connexió. Torna-ho a provar quan en tinguis.':e.message||'No s\'ha pogut desar.';
+}
+/* Una còpia abans de cada caixa i, per a les esmenes, una al dia */
+function copia(sempre){
+  var avui=stamp().slice(0,10), k='ai-copia:'+SHEET;
+  if(DEMO||(!sempre&&lsGet(k)===avui))return Promise.resolve();
+  return api('POST',DRIVE+'/'+encodeURIComponent(SHEET)+'/copy?supportsAllDrives=true&fields=id',
+    {name:'Còpia de «'+(FULL.name||'full')+'» · '+stamp(),appProperties:{aiCopia:'1'}}).then(function(){lsSet(k,avui)},function(e){
+      if(e.status===401)throw e;
+      throw new Error('No he pogut fer la còpia de seguretat i no he canviat res. Torna-ho a provar d\'aquí a una estona.');
+    });
+}
+function fitxa(b){return {s:b.s,f:b.f,t:b.t,i:b.i}}
+/* Torna a llegir el full just abans d'escriure i busca-hi cada llibre: algú pot haver-hi afegit o ordenat files. */
+function localitza(d,m){
+  var be=function(r){return d.sheets[r[0]].n===m.s&&r[1]===m.t&&String(r[3]).replace(/^ISBN\s*-?\s*/i,'')===m.i};
+  var l=d.rows.filter(be), x=l.filter(function(r){return r[13]===m.f})[0]||(l.length===1?l[0]:null);
+  return x;
+}
+/* canvis: [{m:fitxa, c:color nou o '', era:color que hi ha d'haver (si se sap)}]. lot nou: {n:nom,c:color} */
+function escriu(canvis,lotNou,copiaSempre){
+  var id=SHEET, base=SHEETS+encodeURIComponent(id), fets=[], salta=0;
+  return fetchData(id).then(function(d){
+    if(id!==SHEET)throw new Error('Has canviat de full.');
+    if(!d.colors)throw new Error('No he pogut llegir els colors del full. Torna-ho a provar.');
+    var req=[];
+    canvis.forEach(function(k){
+      var r=localitza(d,k.m);
+      if(!r||(k.era!=null&&(r[14]||'')!==k.era)){salta++;return}
+      var s=d.sheets[r[0]];
+      fets.push({m:{s:s.n,f:r[13],t:r[1],i:k.m.i},abans:r[14]||'',c:k.c,r:r});
+      req.push({repeatCell:{range:{sheetId:s.id,startRowIndex:r[13],endRowIndex:r[13]+1,startColumnIndex:s.cI,endColumnIndex:s.cI+1},
+        cell:k.c?{userEnteredFormat:{backgroundColorStyle:{rgbColor:ARRIBADES.rgb(k.c)}}}:{},fields:'userEnteredFormat.backgroundColorStyle'}});
+    });
+    if(!fets.length)throw new Error('El full ha canviat i no hi trobo aquests llibres tal com eren. Torna al cercador, prem «Actualitza» i prova-ho un altre cop.');
+    DATA=d;
+    return copia(copiaSempre).then(function(){
+      if(DEMO){demoDesa(fets,lotNou);return}
+      /* El lot nou i els llibres van en una sola petició: o s'apunta tot o no s'apunta res */
+      return (lotNou&&d.legId==null?creaLlegenda(base,d):Promise.resolve()).then(function(){
+        if(lotNou)req.push({updateCells:{start:{sheetId:d.legId,rowIndex:d.legN,columnIndex:0},fields:'userEnteredValue,userEnteredFormat.backgroundColorStyle',
+          rows:[{values:[{userEnteredValue:{stringValue:lotNou.n},userEnteredFormat:{backgroundColorStyle:{rgbColor:ARRIBADES.rgb(lotNou.c)}}}]}]}});
+        return api('POST',base+':batchUpdate',{requests:req});
+      });
+    }).then(function(){
+      fets.forEach(function(x){x.r[14]=x.c;x.r[15]=0;delete x.r});
+      if(lotNou)d.leg.push({n:lotNou.n,c:lotNou.c,f:d.legN||0,any:+(lotNou.n.match(/20\d\d/)||[0])[0]}),d.legN=(d.legN||0)+1;
+      lsSet(lsData(),JSON.stringify(d));
+      return {d:d,fets:fets,salta:salta};
+    });
+  });
+}
+function creaLlegenda(base,d){
+  return api('POST',base+':batchUpdate',{requests:[{addSheet:{properties:{title:'Llegenda'}}}]}).then(function(r){
+    d.legId=r.replies[0].addSheet.properties.sheetId;d.legN=0;d.tabs.push('Llegenda');
+  });
+}
+/* Desplegable de lots: els de la Llegenda que tenen color, del més nou al més antic, i un de nou */
+function lots(){return ((DATA&&DATA.leg)||[]).filter(function(x){return x.c}).reverse()}
+function opcions(ara){
+  return lots().map(function(x){return '<option value="'+x.f+'"'+(ara&&ara.indexOf(x.n)>=0?' selected':'')+'>'+esc(x.n)+'</option>'}).join('')+'<option value="nou">Un lot nou…</option>';
+}
+/* Torna {c:color, nou:{n,c}|null} o llança un error per mostrar */
+function lotTriat(sel,nom){
+  if(sel!=='nou'){var x=lots().filter(function(l){return String(l.f)===sel})[0];if(!x)throw new Error('Tria el lot.');return {c:x.c,n:x.n,nou:null}}
+  nom=clean(nom,40);
+  if(!nom)throw new Error('Posa un nom al lot nou, per exemple «Lot 9 - 2026».');
+  var pla=function(s){return norm(s).replace(/ /g,'')}, ja=(DATA.leg||[]).filter(function(l){return pla(l.n)===pla(nom)})[0];
+  if(ja)throw new Error(ja.c?'«'+ja.n+'» ja existeix: tria\'l a la llista.':'«'+ja.n+'» ja és a la Llegenda, però sense color. Pinta-la al full, prem «Actualitza» i ja la podràs triar.');
+  var c=ARRIBADES.colorNou(DATA.leg.map(function(l){return l.c}).concat(DATA.rows.map(function(r){return r[14]})));
+  return {c:c,n:nom,nou:{n:nom,c:c}};
+}
+
+/* ---------- Esmenar un llibre ---------- */
+var arrB=null;
+out.addEventListener('click',function(e){
+  var b=e.target.closest('[data-arr]');if(!b)return;
+  arrB=books[+b.dataset.arr];if(!arrB)return;
+  $('arrL').textContent=(arrB.t||'(sense títol)').split(' / ')[0]+' · '+arrB.s;
+  $('arrS').innerHTML=(arrB.ar.ok?'<option value="no">No ha arribat</option>':'')+(arrB.ar.ok&&!arrB.ar.lots.length?'<option value="" selected>Ha arribat, en '+esc(nomLot(arrB.ar))+'</option>':'')+
+    opcions(arrB.ar.ok?arrB.ar.lots.slice(-1):null);
+  $('arrN').value='';$('arrM').textContent='';$('arrO').disabled=false;$('arrNL').hidden=$('arrS').value!=='nou';
+  openD($('arrD'));
+});
+$('arrS').addEventListener('change',function(){$('arrNL').hidden=this.value!=='nou';if(this.value==='nou')$('arrN').focus()});
+$('arrX').addEventListener('click',function(){closeD($('arrD'))});
+$('arrF').addEventListener('submit',function(e){
+  e.preventDefault();
+  var b=arrB, v=$('arrS').value, l;
+  if(v===''){closeD($('arrD'));return}
+  try{l=v==='no'?{c:'',nou:null}:lotTriat(v,$('arrN').value)}catch(x){$('arrM').textContent=x.message;return}
+  $('arrO').disabled=true;$('arrM').textContent='Desant…';
+  var fail=function(x){$('arrO').disabled=false;$('arrM').textContent=errEscriu(x)};
+  withToken(function(){
+    escriu([{m:fitxa(b),c:l.c}],l.nou,false).then(function(r){
+      closeD($('arrD'));ingest(r.d);
+      if(!tickling){bub.textContent=l.c?'Apuntat!':'Esmenat: no ha arribat.';bub.classList.add('show')}
+    }).catch(fail);
+  },fail);
+});
+
+/* ---------- Ha arribat una caixa ---------- */
+function curt(t){return esc(String(t||'(sense títol)').split(' / ')[0].trim())}
+function obreArr(){$('menu').hidden=true;$('q').value='';$('clr').classList.remove('show');screen('app');showArr();scrollTo(0,0)}
+$('arrB').addEventListener('click',obreArr);
+$('mArr').addEventListener('click',function(){if(FULL&&SHEET)obreArr()});
+/* Llibres sense marcar, per pestanya. Els de 0 exemplars no s'esperen. */
+function falten(nomes){
+  var per={},ordre=[];
+  books.forEach(function(b){
+    if(!b.ar||b.ar.ok||b.u===0||(nomes&&nomes.indexOf(b.s)<0))return;
+    if(!per[b.s]){per[b.s]=[];ordre.push(b.s)}
+    per[b.s].push(b);
+  });
+  return ordre.reverse().map(function(s){return {s:s,l:per[s]}});
+}
+function htmlFalten(f){
+  return '<div class="cdu">'+f.map(function(x){
+    return '<details><summary><span>'+esc(x.s)+'</span><small>'+num(x.l.length)+'</small></summary><ul>'+x.l.map(function(b){
+      return '<li>'+curt(b.t)+'<span>'+esc([b.a,b.i?'ISBN '+b.i:''].filter(Boolean).join(' · '))+'</span></li>'}).join('')+'</ul></details>'}).join('')+'</div>';
+}
+var TORNA='<button type="button" class="link-btn back" data-surt>‹ Torna al cercador</button>';
+function showArr(msg){
+  clearTimeout(tm);arrOn='inici';statOn=dupOn=false;picked=null;caixa=null;
+  mood(msg?'no':'',msg?'Ai, aquest fitxer no!':'Ha arribat una caixa? Ensenya\'m l\'Excel!');
+  var u=lsJson(LSC), f=hiHaArr?falten():[], n=f.reduce(function(s,x){return s+x.l.length},0);
+  if(u&&u.id!==SHEET)u=null;
+  out.innerHTML='<div class="arr">'+TORNA+'<section class="card"><h2>Ha arribat una caixa</h2><p class="hint">Tria l\'Excel que us envien amb la caixa. El compararé amb el teu full i t\'ensenyaré què ha arribat. No apuntaré res fins que ho confirmis.</p>'+
+    '<div class="row"><button type="button" class="buy big" data-tria>Tria l\'Excel</button></div>'+(DEMO?'<button type="button" class="link-btn" data-exemple>Prova-ho amb un Excel d\'exemple</button>':'')+
+    '<p class="err" id="cMsg" aria-live="polite">'+esc(msg||'')+'</p></section>'+
+    (u?'<section class="card"><p class="hint">Última caixa: '+num(u.l.length)+(u.l.length===1?' llibre apuntat':' llibres apuntats')+' a «'+esc(u.lot)+'» ('+esc(u.q)+').</p><button type="button" class="link-btn" data-desfes>Desfés-la</button><p class="err" id="dMsg" aria-live="polite"></p></section>':'')+
+    (f.length?'<h2 class="sec">Què no consta que hagi arribat</h2><p class="hint">'+num(n)+' llibres del full no tenen l\'ISBN pintat. Toca una pestanya per veure\'ls.</p>'+htmlFalten(f):'')+'</div>';
+}
+var fitxerArr=document.createElement('input');fitxerArr.type='file';fitxerArr.accept='.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv';
+fitxerArr.id='arrFile';fitxerArr.hidden=true;document.body.appendChild(fitxerArr);
+fitxerArr.addEventListener('change',function(){
+  var f=fitxerArr.files[0];if(!f)return;
+  mood('think','A veure què hi ha…');
+  ARRIBADES.fitxer(f).then(function(t){comparaCaixa(t)},function(e){showArr(e.avis?e.message:'No puc llegir aquest Excel. Obre\'l, torna\'l a desar com a .xlsx i prova-ho un altre cop.')})
+    .then(function(){fitxerArr.value=''});
+});
+function comparaCaixa(taules){
+  if(!DATA||!DATA.colors){showArr('Encara no he llegit els colors del teu full. Connecta\'t, prem «Actualitza» i torna-ho a provar.');return}
+  var r=ARRIBADES.llibres(taules);
+  if(!r.l.length){showArr('No hi trobo cap llibre. L\'Excel ha de tenir una columna «Títol» o «ISBN».');return}
+  arrOn='caixa';caixa={r:ARRIBADES.compara(r.l,books),zero:r.zero};
+  caixa.r.forEach(function(q){q.b=q.c[0]});
+  pintaCaixa();scrollTo(0,0);
+}
+function filaCaixa(q,i){
+  var tick=q.tipus==='be'||q.tipus==='dubte', b=q.b, difI=b&&q.tipus==='dubte'&&q.x.i&&q.x.i!==b.i;
+  var cos='<div><div class="t">'+curt(q.x.t||(b&&b.t))+'</div><div class="m">'+esc([q.x.a,q.x.i?'ISBN '+q.x.i.replace(/^ISBN\s*-?\s*/i,''):'',b&&q.c.length<2?b.s:''].filter(Boolean).join(' · '))+'</div>'+
+    (q.tipus==='dubte'&&q.c.length<2?'<div class="m">Al full: '+curt(b.t)+(b.a?' · '+esc(b.a):'')+(difI?' · ISBN '+esc(b.i||'—'):'')+'</div>':'')+
+    (q.nota?'<div class="nota">'+esc(q.nota)+'</div>':'')+(q.tipus==='ja'&&b.ar.ok?'<div class="m">'+esc(nomLot(b.ar))+'</div>':'')+'</div>';
+  return '<li>'+(tick?'<label><input type="checkbox" data-c="'+i+'"'+(q.tria?' checked':'')+'>'+cos+'</label>':cos)+
+    (tick&&q.c.length>1?'<select data-s="'+i+'" aria-label="Quin llibre del full és">'+q.c.map(function(c,k){return '<option value="'+k+'"'+(c===b?' selected':'')+'>'+esc([c.s,String(c.t).split(' / ')[0].slice(0,60),c.i].filter(Boolean).join(' · '))+'</option>'}).join('')+'</select>':'')+'</li>';
+}
+function pintaCaixa(){
+  var g={be:[],dubte:[],ja:[],no:[]};
+  caixa.r.forEach(function(q,i){g[q.tipus].push([q,i])});
+  var n=caixa.r.length, sec=function(k,t,h){return g[k].length?'<h2 class="sec">'+t+' · '+num(g[k].length)+'</h2>'+(h?'<p class="hint">'+h+'</p>':'')+'<ul class="res">'+g[k].map(function(x){return filaCaixa(x[0],x[1])}).join('')+'</ul>':''};
+  /* Els que no cal mirar, plegats */
+  var plec=function(k,t,h){return g[k].length?'<details class="plec"><summary>'+t+' · '+num(g[k].length)+'</summary><p class="hint">'+h+'</p><ul class="res">'+g[k].map(function(x){return filaCaixa(x[0],x[1])}).join('')+'</ul></details>':''};
+  mood('many',g.be.length||g.dubte.length?'Ja està! Mira si hi estàs d\'acord.':'Mmm… no hi ha res de nou per apuntar.');
+  out.innerHTML='<div class="arr"><button type="button" class="link-btn back" data-altra>‹ Tria un altre Excel</button>'+
+    '<section class="card"><h2>'+num(n)+(n===1?' llibre':' llibres')+' a l\'Excel</h2><p class="hint">'+[
+      g.be.length?num(g.be.length)+(g.be.length===1?' coincideix':' coincideixen')+' amb el full':'',g.dubte.length?num(g.dubte.length)+' per revisar':'',
+      g.ja.length?num(g.ja.length)+(g.ja.length===1?' ja constava':' ja constaven'):'',g.no.length?num(g.no.length)+(g.no.length===1?' no és al full':' no són al full'):''].filter(Boolean).join(' · ')+'.'+
+      (caixa.zero?' He deixat de banda '+num(caixa.zero)+(caixa.zero===1?' línia':' línies')+' amb 0 exemplars.':'')+'</p></section>'+
+    sec('dubte','Per revisar','No hi coincideix tot. Deixa marcats els que siguin el mateix llibre.')+
+    sec('no','No els trobo al full','No els puc apuntar. Potser no els heu demanat o hi surten amb un altre títol.')+
+    plec('be','Han arribat','Tenen el mateix ISBN que al full. Desmarca\'n algun si no ha vingut.')+
+    plec('ja','Ja constaven com a arribats','Ja tenien l\'ISBN pintat. No els tocaré.')+
+    (g.be.length||g.dubte.length?'<section class="card apunta"><label class="camp">A quin lot?<select id="cLot"><option value="">Tria el lot</option>'+opcions()+'</select></label>'+
+      '<label class="camp" id="cNouL" hidden>Nom del lot nou<input id="cNou" maxlength="40" placeholder="Lot 9 - 2026"></label>'+
+      '<button type="button" class="buy big" data-apunta></button><p class="err" id="cMsg" aria-live="polite"></p></section>':'')+'<div id="cFalta"></div></div>';
+  compta();
+}
+function triats(){return caixa.r.filter(function(q){return q.tria&&q.b&&(q.tipus==='be'||q.tipus==='dubte')})}
+function compta(){
+  var b=out.querySelector('[data-apunta]'), n=triats().length;
+  if(b){b.disabled=!n;b.textContent=n?'Apunta '+num(n)+(n===1?' llibre':' llibres'):'No n\'hi ha cap de marcat'}
+  /* El que falta de les pestanyes que surten en aquesta caixa */
+  var t=triats().map(function(q){return q.b}), clau=t.map(function(b){return b.s+'|'+b.f}), f=falten(t.map(function(b){return b.s})).map(function(x){return {s:x.s,l:x.l.filter(function(b){return clau.indexOf(b.s+'|'+b.f)<0})}}).filter(function(x){return x.l.length});
+  var tot=f.reduce(function(s,x){return s+x.l.length},0);
+  $('cFalta').innerHTML=tot?'<h2 class="sec">Encara falten · '+num(tot)+'</h2><p class="hint">Llibres de les mateixes pestanyes que no són en aquesta caixa ni consten com a arribats.</p>'+htmlFalten(f):'';
+}
+out.addEventListener('change',function(e){
+  var c=e.target.closest('[data-c]'), s=e.target.closest('[data-s]');
+  if(c&&caixa){caixa.r[+c.dataset.c].tria=c.checked;compta()}
+  if(s&&caixa){var q=caixa.r[+s.dataset.s];q.b=q.c[+s.value];compta()}
+  if(e.target.id==='cLot'){$('cNouL').hidden=e.target.value!=='nou';if(e.target.value==='nou')$('cNou').focus()}
+});
+out.addEventListener('click',function(e){
+  if(e.target.closest('[data-tria]')){
+    if(tokenOk()){fitxerArr.click();return}
+    /* El permís de Google dura una hora: es renova abans de començar, no a mig apuntar */
+    var m=$('cMsg');
+    withToken(function(){load();m.textContent='Ja he tornat a entrar a Google. Ara tria l\'Excel.'},function(x){m.textContent=x.message});
+    return;
+  }
+  if(e.target.closest('[data-exemple]')){comparaCaixa(demoCaixa());return}
+  if(e.target.closest('[data-altra]')){showArr();scrollTo(0,0);return}
+  if(e.target.closest('[data-apunta]')){apuntaCaixa();return}
+  if(e.target.closest('[data-desfes]'))desfesCaixa(e.target.closest('[data-desfes]'));
+});
+function apuntaCaixa(){
+  var t=triats(), vist=[], l, b=out.querySelector('[data-apunta]'), msg=$('cMsg');
+  try{
+    /* Dues línies de l'Excel no poden marcar la mateixa fila */
+    t.forEach(function(q){if(vist.indexOf(q.b)>=0)throw new Error('Has posat dues línies de l\'Excel a la mateixa fila: «'+String(q.b.t).split(' / ')[0]+'» ('+q.b.s+'). Treu-ne una.');vist.push(q.b)});
+    l=lotTriat($('cLot').value,$('cNou').value);
+  }catch(x){msg.textContent=x.message;return}
+  var meva=caixa;
+  out.querySelectorAll('.arr input,.arr select,.arr button').forEach(function(x){x.disabled=true});
+  msg.textContent=DEMO?'Apuntant…':'Faig una còpia del full i ho apunto…';mood('think','Un moment, que apunto…');
+  var fail=function(x){
+    if(caixa!==meva||arrOn!=='caixa')return;
+    out.querySelectorAll('.arr input,.arr select,.arr button').forEach(function(y){y.disabled=false});
+    msg.textContent=errEscriu(x);mood('no','Uf, no ho he pogut apuntar.');
+  };
+  withToken(function(){
+    escriu(vist.map(function(x){return {m:fitxa(x),c:l.c,era:x.c}}),l.nou,true).then(function(r){
+      lsSet(LSC,JSON.stringify({id:SHEET,lot:l.n,q:stamp().split(' ')[0].split('-').reverse().join('/'),l:r.fets}));
+      var hi=caixa===meva&&arrOn==='caixa';if(hi)arrOn='fet';
+      ingest(r.d);if(hi)caixaFeta(r,l,vist);
+    }).catch(fail);
+  },fail);
+}
+function caixaFeta(r,l,vist){
+  var n=r.fets.length, f=falten(vist.map(function(b){return b.s})), tot=f.reduce(function(s,x){return s+x.l.length},0);
+  caixa=null;mood('many','Fet! N\'he apuntat '+num(n)+'.');
+  out.innerHTML='<div class="arr">'+TORNA+'<section class="card"><h2>'+num(n)+(n===1?' llibre apuntat':' llibres apuntats')+'</h2><p class="hint">He pintat '+(n===1?'el seu ISBN':'els seus ISBN')+' amb el color de «'+esc(l.n)+'».'+
+    (DEMO?'':' La còpia d\'abans és al teu Drive.')+(r.salta?' '+num(r.salta)+(r.salta===1?' no l\'he tocat perquè la seva fila':' no els he tocat perquè les seves files')+' del full ha canviat mentrestant.':'')+'</p>'+
+    '<button type="button" class="link-btn" data-desfes>Desfés-ho</button><p class="err" id="dMsg" aria-live="polite"></p></section>'+
+    (tot?'<h2 class="sec">Encara falten · '+num(tot)+'</h2><p class="hint">Llibres de les mateixes pestanyes que no consten com a arribats.</p>'+htmlFalten(f):'')+'</div>';
+  scrollTo(0,0);
+}
+/* Torna el color d'abans, però només a les cel·les que encara tenen el que hi va posar la web */
+function desfesCaixa(b){
+  var u=lsJson(LSC), m=$('dMsg');if(!u||u.id!==SHEET)return;
+  b.disabled=true;m.textContent='Desfent…';
+  var fail=function(x){b.disabled=false;m.textContent=errEscriu(x)};
+  withToken(function(){
+    escriu(u.l.map(function(x){return {m:x.m,c:x.abans,era:x.c}}),null,true).then(function(r){
+      lsDel(LSC);arrOn='inici';ingest(r.d);mood('many','Desfet! El full torna a estar com abans.');scrollTo(0,0);
+    }).catch(fail);
+  },fail);
+}
+/* Mode de prova: els colors es desen al navegador */
+function demoColors(d){
+  if(!ARR)return d;
+  var c=lsJson('ai-demo-arr')||{leg:[],c:{}};
+  d.leg=ARRIBADES.llegenda([['Lot 1 - 2026','ffd966'],['Lot 2 - 2026','9fc5e8']].concat(c.leg));d.legN=d.leg.length;d.legId=99;d.colors=true;
+  var ini={'SAB1-26|1':'ffd966','SAB1-26|3':'ffd966','SELPART1-26|1':'9fc5e8','ALTRES COMPRES|2':'ffd966'};
+  d.rows.forEach(function(r){var k=d.sheets[r[0]].n+'|'+r[13];if(r[13]==null)return;r[14]=k in c.c?c.c[k]:ini[k]||'';r[15]=0});
+  return d;
+}
+function demoDesa(fets,lot){
+  var c=lsJson('ai-demo-arr')||{leg:[],c:{}};
+  fets.forEach(function(x){c.c[x.m.s+'|'+x.m.f]=x.c});if(lot)c.leg.push([lot.n,lot.c]);
+  lsSet('ai-demo-arr',JSON.stringify(c));
+}
+function demoCaixa(){
+  return [{n:'Caixa',v:[['Unitats','Autor','Títol','ISBN/EAN'],['1','Maria Barbal','Pedra de tartera','9788475965673'],['1','Joan Sales','Incerta glòria','9788497870443'],
+    ['2','Najat El Hachmi','El lunes nos querrán','9788423358373'],['1','Montserrat Roig','El temps de les cireres','9788418033570'],['1','Gabriel García Márquez','Cien años de soledad','9788439738305'],
+    ['1','Irene Solà','Et vaig donar ulls i vas mirar les tenebres','9788433918840']]}];
+}
 
 /* ---------- Escàner ---------- */
 var scanDlg=$('scanDlg'), video=$('cam'), stream=null, timer=null, scanId=0, zxr=null, zxHints=null, bd=null;
