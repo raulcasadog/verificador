@@ -150,6 +150,18 @@ function pinta(){
   void aiEl.offsetWidth;
   if(text){bub.textContent=text;bub.classList.add('show')}else bub.classList.remove('show');
 }
+/* Quan fa una estona que ningú no toca la web, l'Ai ho diu un sol cop i ho deixa dit fins a la cerca següent.
+   No ho diu mai damunt d'una resposta («Ja el tens» / «No el tens»), ni amb una finestra oberta, ni mentre treballa. */
+var ESTONA=2*60*1000, ENYOR='Aquests llibres no et donen escalfor quan arriba la nit😘', ultim=Date.now(), dit=false, enT;
+function enyora(){
+  if(dit||document.hidden||Date.now()-ultim<ESTONA)return;
+  if($('app').hidden||tickling||lastMood[0]==='think'||$('resp').classList.contains('gran')||document.querySelector('dialog[open]'))return;
+  dit=true;aiEl.className='ai wink';bub.textContent=ENYOR;bub.classList.add('show');
+}
+function activa(){ultim=Date.now();dit=false;clearTimeout(enT);enT=setTimeout(enyora,ESTONA+50)}
+['pointerdown','pointermove','keydown','input','wheel','scroll'].forEach(function(t){document.addEventListener(t,activa,{capture:true,passive:true})});
+document.addEventListener('visibilitychange',enyora); /* si el mòbil estava bloquejat, ho diu en tornar */
+activa();
 /* La resposta gran de dalt: 'si' (taronja, ja el tens) o 'lliure' (verd, no el tens). Buida, torna a parlar la bafarada. */
 function diu(tipus,gran,petit){
   $('resp').className='resp'+(tipus?' gran '+tipus:'');
