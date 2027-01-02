@@ -2,7 +2,7 @@
    Només toca fitxers d'aquesta mateixa web: les peticions a Google hi passen de llarg i el full no es desa aquí.
    No cal canviar cap número de versió: cada cop que s'obre la web amb connexió, mira si hi ha fitxers nous,
    els baixa tots junts i els fa servir la vegada següent. Si afegeixes un fitxer a la web, posa'l també a la llista. */
-var FITXERS=['./','app.js','arribades.js','config.js','edicions.js','escaner.js','estadistiques.js','lector.js','materies.js','preguntes.js',
+var FITXERS=['./','app.js','arribades.js','config.js','edicions.js','escaner.js','estadistiques.js','inicis.js','lector.js','materies.js','preguntes.js',
   'lletra.woff2','lletra-ext.woff2','privacitat.html','manifest.webmanifest','icona-180.png','icona-192.png','icona-512.png'];
 var PREFIX='ai-web-';
 var URLS=FITXERS.map(function(f){return new URL(f,self.registration.scope).href});
