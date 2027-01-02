@@ -37,11 +37,11 @@ var GRUMPY=['Escolta! A la biblioteca està prohibit somriure, aquí es ve a tre
 var taps=0, tapT, grumpyN=0, dodges=0, dodgeT;
 var RUN=['No m\'atraparàs!','Per aquí!','Uiii, quasi!','Massa lenta!'];
 function buzz(pat){try{navigator.vibrate&&navigator.vibrate(pat)}catch(e){}}
-function goHome(){aiEl.classList.add('home');aiEl.style.transform='';setTimeout(function(){aiEl.classList.remove('home')},650)}
+function goHome(){if(fora())return tornaCasa();aiEl.classList.add('home');aiEl.style.transform='';setTimeout(function(){aiEl.classList.remove('home')},650)}
 var placed=false;
 function resetTaps(){taps=0;dodges=0;if(!placed)goHome()}
 function dodge(){
-  dodges--;clearTimeout(tapT);tapT=setTimeout(resetTaps,6000);
+  dodges--;clearTimeout(passT);document.body.classList.remove('esq');clearTimeout(tapT);tapT=setTimeout(resetTaps,6000);
   var svg=aiEl.querySelector('svg'), r=svg.getBoundingClientRect();
   var cur=aiEl.style.transform.match(/-?[\d.]+/g)||[0,0], cx=+cur[0], cy=+cur[1];
   var baseX=r.left-cx, baseY=r.top-cy, W=innerWidth, H=innerHeight;
@@ -59,8 +59,12 @@ function dodge(){
   if(done){clearTimeout(tapT);tapT=setTimeout(resetTaps,12000)}
   aiT=setTimeout(function(){tickling=false;pinta()},done?3500:1500);
 }
+var ultTap=0;
 function tickle(){
-  clearTimeout(aiT);clearTimeout(tapT);tickling=true;
+  /* Un toc tranquil: recomana un llibre. Tocs seguits: pessigolles, fuig i s'enfada, com sempre. */
+  var ara=Date.now(), seguit=ara-ultTap<1500;ultTap=ara;
+  if(!seguit&&dodges<=0&&INICIS.length&&!$('app').hidden&&!$('resp').classList.contains('gran'))return recomana();
+  clearTimeout(passT);clearTimeout(aiT);clearTimeout(tapT);tickling=true;
   taps++;tapT=setTimeout(resetTaps,6000);
   if(taps===2)dodges=4;
   var angry=taps>=5;
@@ -113,13 +117,14 @@ aiSvg.addEventListener('pointermove',function(e){
   var dx=e.clientX-drag.x, dy=e.clientY-drag.y;
   if(!drag.moved){
     if(Math.hypot(dx,dy)<6)return;
-    drag.moved=true;dodges=0;placed=true;clearTimeout(aiT);clearTimeout(tapT);tickling=true;
+    drag.moved=true;dodges=0;placed=true;clearTimeout(passT);clearTimeout(aiT);clearTimeout(tapT);tickling=true;
     aiEl.className='ai dizzy dragging';bub.classList.remove('angry');
     bub.textContent=DIZZY[Math.floor(Math.random()*DIZZY.length)];bub.classList.add('show');buzz(20);
   }
   e.preventDefault();
   var lp=drag.pts[drag.pts.length-1];
   if(!lp||Math.hypot(e.clientX-lp[0],e.clientY-lp[1])>4)drag.pts.push([e.clientX,e.clientY]);
+  if(fora())document.body.classList.toggle('esq',aiSvg.getBoundingClientRect().left>innerWidth/2);
   aiEl.style.transform='translate('+Math.round(drag.tx+dx)+'px,'+Math.round(drag.ty+dy)+'px)';
 });
 function endDrag(e){
@@ -139,6 +144,65 @@ aiSvg.addEventListener('pointercancel',endDrag);
 aiSvg.addEventListener('dblclick',function(){placed=false;goHome()});
 aiSvg.addEventListener('click',function(){if(aiSvg._skip){aiSvg._skip=false;return}tickle()});
 aiEl.querySelector('svg').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();tickle()}});
+/* ---------- L'Ai recomana un llibre i es passeja ----------
+   Amb «passeja» al body, l'Ai surt del seu lloc i la bafarada no empeny res. «esq» posa la bafarada a l'esquerra.
+   No es passeja si hi ha una cerca a la vista: llavors recomana sense moure's. */
+var passT, tornT, sacRec=[];
+function treu(sac){ /* un llibre a l'atzar, sense repetir-ne cap fins que han sortit tots */
+  if(!sac.length){sac.push.apply(sac,INICIS);for(var i=sac.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=sac[i];sac[i]=sac[j];sac[j]=t}}
+  return sac.pop();
+}
+function fora(){return document.body.classList.contains('passeja')}
+function posa(x,y){aiEl.style.transform=x||y?'translate('+Math.round(x)+'px,'+Math.round(y)+'px)':''}
+function sensePas(f){aiEl.style.transition='none';f();void aiEl.offsetWidth;aiEl.style.transition=''}
+/* On és el dibuix quan l'Ai no està desplaçada, amb la classe «passeja» o sense */
+function lloc(passeja){
+  var b=document.body.classList, hi=fora(), t=aiEl.style.transform, r;
+  sensePas(function(){aiEl.style.transform='';b.toggle('passeja',passeja);r=aiSvg.getBoundingClientRect();b.toggle('passeja',hi);aiEl.style.transform=t});
+  return r;
+}
+function surt(){
+  if(fora())return;
+  var r=aiSvg.getBoundingClientRect(), l=lloc(true);
+  sensePas(function(){document.body.classList.add('passeja');posa(r.left-l.left,r.top-l.top)});
+}
+function aCasa(){clearTimeout(passT);clearTimeout(tornT);if(fora())sensePas(function(){document.body.classList.remove('passeja','esq');posa(0,0)})}
+function tornaCasa(){
+  clearTimeout(passT);clearTimeout(tornT);
+  var a=lloc(false), l=lloc(true);
+  document.body.classList.remove('esq');posa(a.left-l.left,a.top-l.top);
+  tornT=setTimeout(aCasa,950);
+}
+function camina(dreta){
+  var l=lloc(true), W=innerWidth, H=innerHeight, w=l.width, e=238, m=10;
+  var min=dreta?Math.min(e,W-w-m):m, max=dreta?W-w-m:Math.max(m,W-w-e);
+  var dalt=120, baix=Math.max(dalt,H-l.height-170);
+  document.body.classList.toggle('esq',dreta);
+  posa(min+Math.random()*(max-min)-l.left,dalt+Math.random()*(baix-dalt)-l.top);
+}
+function parla(html){bub.removeAttribute('aria-live');bub.classList.remove('angry');bub.innerHTML=html;bub.classList.add('show')}
+function recomana(){
+  var l=treu(sacRec), quiet=document.body.classList.contains('dins')||matchMedia('(prefers-reduced-motion:reduce)').matches;
+  clearTimeout(aiT);clearTimeout(tapT);clearTimeout(passT);clearTimeout(tornT);
+  tickling=true;placed=false;taps=1;dodges=0;tapT=setTimeout(function(){taps=0},1500);buzz(15);
+  function diuLo(){
+    aiEl.className='ai tickle';parla('Et recomano '+esc(l[1])+'! '+l[2]+'<span class="motiu">'+esc(l[3])+'</span>');
+    aiT=setTimeout(function(){tickling=false;if(!quiet)goHome();pinta()},5000+(l[1].length+l[3].length)*50);
+  }
+  if(quiet)return diuLo();
+  var dreta=Math.random()<.5;
+  aiEl.className='ai think';parla('Espera, que te’n busco un…');
+  surt();camina(dreta);
+  passT=setTimeout(function(){camina(!dreta);
+    passT=setTimeout(function(){camina(dreta);passT=setTimeout(diuLo,850)},950)},950);
+}
+/* Si es toca qualsevol altra cosa, l'Ai calla i torna al seu lloc */
+function plega(e){
+  if(e.target.closest&&e.target.closest('#ai'))return;
+  if(fora()&&!drag){clearTimeout(aiT);clearTimeout(tapT);taps=dodges=0;placed=tickling=false;goHome();pinta()}
+}
+['pointerdown','keydown','input','wheel'].forEach(function(t){document.addEventListener(t,plega,{capture:true,passive:true})});
+addEventListener('resize',aCasa);
 function mood(state,text){
   lastMood=[state,text];diu('');pinta();
 }
@@ -147,50 +211,63 @@ function pinta(){
   forma();
   if(tickling)return;
   aiEl.className='ai'+(state?' '+state:'');
-  void aiEl.offsetWidth;
+  void aiEl.offsetWidth;bub.removeAttribute('aria-live');
   if(text){bub.textContent=text;bub.classList.add('show')}else bub.classList.remove('show');
 }
-/* Quan fa una estona que ningú no toca la web, l'Ai ho diu un sol cop i ho deixa dit fins a la cerca següent.
-   No ho diu mai damunt d'una resposta («Ja el tens» / «No el tens»), ni amb una finestra oberta, ni mentre treballa. */
-var ESTONA=69*1000, ENYOR='Aquests llibres no et donen escalfor quan arriba la nit😘', ultim=Date.now(), dit=false, enT;
-function destorba(){return document.hidden||$('app').hidden||tickling||lastMood[0]==='think'||$('resp').classList.contains('gran')||!!document.querySelector('dialog[open]')}
-function enyora(){
-  if(dit||Date.now()-ultim<ESTONA||destorba())return;
-  dit=true;aiEl.className='ai wink';bub.textContent=ENYOR;bub.classList.add('show');
-  seguent();
+/* ---------- L'Ai no descansa ----------
+   A la pantalla inicial juga sola, un llibre darrere l'altre: diu com comença, compta 3, 2, 1 i diu quin és (inicis.js).
+   Als 69 segons (ESTONA) sense que ningú toqui la web diu ENYOR un cop, i continua jugant.
+   Amb una cerca a la vista no juga fins que han passat els 69 segons, perquè la llista no es mogui mentre es llegeix.
+   No diu mai res damunt d'una resposta («Ja el tens» / «No el tens»), ni amb una finestra oberta, ni mentre treballa. */
+var ESTONA=69*1000, ARRENCA=6000, PAUSA=6000, LLEGEIX=7000, ENYOR='Aquests llibres no et donen escalfor quan arriba la nit😘';
+var ultim=Date.now(), dit=false, enT, jocT, jugant=false, sac=[], proxim=null;
+function destorba(){return document.hidden||$('app').hidden||tickling||fora()||lastMood[0]==='think'||$('resp').classList.contains('gran')||!!document.querySelector('dialog[open]')}
+function programa(ms){clearTimeout(enT);enT=setTimeout(torn,ms)}
+function llegir(l){return 3500+l[0].length*60}
+function torn(){
+  if(jugant||document.hidden)return;
+  if(destorba())return programa(2000);
+  var falta=ESTONA-(Date.now()-ultim);
+  if(!dit&&falta<=0){
+    dit=true;aiEl.className='ai wink';bub.textContent=ENYOR;bub.classList.add('show');
+    return programa(LLEGEIX);
+  }
+  proxim=proxim||treu(sac);
+  /* Si la volta no hi cap abans de la frase, espera la frase */
+  if(!dit&&(document.body.classList.contains('dins')||document.activeElement===$('q')||llegir(proxim)+3000+PAUSA>falta))return programa(falta);
+  juga();
 }
-function activa(){ultim=Date.now();dit=false;voltes=0;clearTimeout(enT);enT=setTimeout(enyora,ESTONA+50)}
-/* El joc dels inicis (inicis.js). Després de la frase, l'Ai juga sola: diu com comença un llibre, compta 3, 2, 1 i diu quin és.
-   Fa VOLTES llibres i calla fins que algú torna a tocar la web. Tocar la pantalla, escriure o fer rodar la pàgina atura la pregunta. */
-var PAUSA=25*1000, VOLTES=6, voltes=0, jocT, jugant=false, sac=[];
-function seguent(){if(!dit)return;clearTimeout(enT);if(voltes<VOLTES)enT=setTimeout(juga,PAUSA)}
+function activa(){ultim=Date.now();dit=false;programa(ARRENCA)}
 function atura(){if(jugant){clearTimeout(jocT);jugant=false;pinta()}}
-function pas(ms,f){jocT=setTimeout(function(){if(destorba())atura();else f()},ms)}
+function pas(ms,f){jocT=setTimeout(function(){if(destorba()){atura();programa(PAUSA)}else f()},ms)}
 function juga(){
-  if(destorba()||!INICIS.length)return;
-  if(!sac.length){sac=INICIS.slice();for(var i=sac.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=sac[i];sac[i]=sac[j];sac[j]=t}}
-  var l=sac.pop();
-  jugant=true;voltes++;
+  var l=proxim;proxim=null;jugant=true;
+  bub.setAttribute('aria-live','off'); /* que el lector de pantalla no ho llegeixi sense parar */
   aiEl.className='ai think';bub.innerHTML='Saps quin llibre soc si et dic… <q>'+esc(l[0])+'</q><span class="compte"></span>';bub.classList.add('show');
   var c=bub.querySelector('.compte');
-  pas(3500+l[0].length*60,function(){c.textContent='3…';
+  pas(llegir(l),function(){c.textContent='3…';
     pas(1000,function(){c.textContent='3… 2…';
       pas(1000,function(){c.textContent='3… 2… 1…';
-        pas(1000,function(){jugant=false;aiEl.className='ai tickle';bub.textContent='Soc '+l[1]+'! '+l[2];seguent()})})})});
+        pas(1000,function(){jugant=false;aiEl.className='ai tickle';bub.textContent='Soc '+l[1]+'! '+l[2];programa(PAUSA)})})})});
 }
 ['pointerdown','keydown','input','wheel'].forEach(function(t){document.addEventListener(t,atura,{capture:true,passive:true})});
-document.addEventListener('visibilitychange',function(){if(document.hidden){atura();if(dit)clearTimeout(enT)}else seguent()});
 ['pointerdown','pointermove','keydown','input','wheel','scroll'].forEach(function(t){document.addEventListener(t,activa,{capture:true,passive:true})});
-document.addEventListener('visibilitychange',enyora); /* si el mòbil estava bloquejat, ho diu en tornar */
+/* Si el mòbil ha estat bloquejat una estona, en tornar diu la frase */
+document.addEventListener('visibilitychange',function(){if(document.hidden){atura();clearTimeout(enT)}else programa(Date.now()-ultim>=ESTONA?0:ARRENCA)});
 activa();
 /* La resposta gran de dalt: 'si' (taronja, ja el tens) o 'lliure' (verd, no el tens). Buida, torna a parlar la bafarada. */
 function diu(tipus,gran,petit){
+  if(tipus)aCasa();
   $('resp').className='resp'+(tipus?' gran '+tipus:'');
   $('ans').innerHTML=tipus?'<b>'+esc(gran)+'</b><span>'+esc(petit)+'</span>':'';
   $('scanT').textContent=tipus?'Escaneja\'n un altre':'Escaneja un llibre';
 }
 /* Quan hi ha una cerca o una llista a la vista, l'Ai s'encongeix i el títol s'amaga. */
-function forma(){document.body.classList.toggle('dins',!$('app').hidden&&!!($('q').value.trim()||out.firstChild))}
+function forma(){
+  var d=!$('app').hidden&&!!($('q').value.trim()||out.firstChild);
+  if(d||$('app').hidden)aCasa();
+  document.body.classList.toggle('dins',d);
+}
 new MutationObserver(forma).observe(out,{childList:true});
 function closeD(d){if(d.open){d.close?d.close():d.removeAttribute('open')}}
 function openD(d){d.showModal?d.showModal():d.setAttribute('open','')}

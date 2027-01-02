@@ -52,6 +52,11 @@ button{font:inherit;cursor:pointer}
 .bub::before{content:"";position:absolute;left:-6px;top:50%;width:12px;height:12px;background:var(--surface);transform:translateY(-50%) rotate(45deg);box-shadow:-1px 1px 0 var(--sep)}
 .bub.show{opacity:1;transform:none}
 .bub q{display:block;margin-top:4px;font-style:italic;font-weight:700;quotes:"«" "»"}
+.bub .motiu{display:block;margin-top:4px;font-weight:400}
+.passeja .ai{justify-content:flex-start;width:104px;margin-left:0;transition:transform .85s ease-in-out}
+.passeja .bub{position:absolute;left:118px;top:50%;translate:0 -50%;width:max-content;max-width:214px;pointer-events:none}
+.passeja.esq .bub{left:auto;right:calc(100% + 14px)}
+.passeja.esq .bub::before{left:auto;right:-6px;box-shadow:1px -1px 0 var(--sep)}
 .bub .compte{display:block;margin-top:4px;min-height:1.3em;color:var(--accent)}
 /* pensant */
 .ai.think .pup{animation:aiLook 1.2s ease-in-out infinite}
@@ -136,7 +141,7 @@ button{font:inherit;cursor:pointer}
 @keyframes fxUp{0%{opacity:0;transform:translate(0,0) scale(.6)}10%{opacity:1}100%{opacity:0;transform:translate(var(--x),-110vh) scale(1.1) rotate(var(--r))}}
 @keyframes fxDown{0%{opacity:0;transform:translate(0,0) rotate(0)}8%{opacity:1}90%{opacity:1}100%{opacity:0;transform:translate(var(--x),110vh) rotate(var(--r))}}
 @media(prefers-reduced-motion:reduce){.ai *{animation:none!important}}
-@media(max-width:480px){.ai svg{width:72px;height:82px}.bub{font-size:14px;max-width:190px}}
+@media(max-width:480px){.ai svg{width:72px;height:82px}.bub{font-size:14px;max-width:190px}.passeja .ai{width:72px}.passeja .bub{left:86px}}
 .search-wrap{position:relative}
 #q{width:100%;font:inherit;font-size:19px;letter-spacing:-.02em;color:var(--ink);background:var(--surface);border:none;border-radius:14px;padding:14px 48px 14px 48px;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep);outline:none;-webkit-appearance:none;
 background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2386868B' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:20px;background-position:16px center}
@@ -307,6 +312,9 @@ body{padding:0 calc(20px + env(safe-area-inset-right)) calc(64px + env(safe-area
 .dins h1,.dins .quick,.dins .full{display:none}
 .full{font-size:15px;font-weight:600;color:var(--ink-soft);text-align:center;margin-top:4px;overflow-wrap:anywhere}
 .full .mini{font-size:15px;min-height:44px;padding:6px 8px}
+/* A la pantalla inicial, lloc fix per al text més llarg del joc: així els botons de sota no es mouen */
+body.app:not(.dins) .ai{min-height:152px}
+body.app:not(.dins):not(.passeja) .bub{max-width:min(262px,calc(100% - 86px))}
 .dins .ai{min-height:72px;margin:4px 0 0;justify-content:flex-start}
 .dins .ai svg{width:62px;height:70px}
 .dins .bub{max-width:none}
@@ -451,7 +459,7 @@ footer a{color:var(--accent);text-decoration:none}
 <header>
 <div class="resp" id="resp" aria-live="polite">
 <div class="ai" id="ai">
-<svg viewBox="0 0 92 104" role="button" tabindex="0" aria-label="Fes pessigolles a l'Ai">
+<svg viewBox="0 0 92 104" role="button" tabindex="0" aria-label="Demana un llibre a l'Ai">
 <defs><linearGradient id="aiG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5AB0FF"/><stop offset="1" stop-color="#2A85F0"/></linearGradient>
 <clipPath id="aiClip"><rect x="8" y="22" width="74" height="68" rx="28"/></clipPath>
 <radialGradient id="aiShade" cx=".42" cy=".4" r=".62"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></radialGradient>
