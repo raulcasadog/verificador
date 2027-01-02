@@ -152,7 +152,7 @@ function pinta(){
 }
 /* Quan fa una estona que ningú no toca la web, l'Ai ho diu un sol cop i ho deixa dit fins a la cerca següent.
    No ho diu mai damunt d'una resposta («Ja el tens» / «No el tens»), ni amb una finestra oberta, ni mentre treballa. */
-var ESTONA=2*60*1000, ENYOR='Aquests llibres no et donen escalfor quan arriba la nit😘', ultim=Date.now(), dit=false, enT;
+var ESTONA=69*1000, ENYOR='Aquests llibres no et donen escalfor quan arriba la nit😘', ultim=Date.now(), dit=false, enT;
 function destorba(){return document.hidden||$('app').hidden||tickling||lastMood[0]==='think'||$('resp').classList.contains('gran')||!!document.querySelector('dialog[open]')}
 function enyora(){
   if(dit||Date.now()-ultim<ESTONA||destorba())return;
