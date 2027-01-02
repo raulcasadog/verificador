@@ -51,6 +51,8 @@ button{font:inherit;cursor:pointer}
 .bub{position:relative;background:var(--surface);color:var(--ink);border-radius:16px;padding:10px 14px;font-size:15px;font-weight:600;line-height:1.3;box-shadow:var(--shadow),inset 0 0 0 1px var(--sep);max-width:240px;text-align:left;opacity:0;transform:translateY(4px) scale(.96);transition:opacity .25s,transform .25s}
 .bub::before{content:"";position:absolute;left:-6px;top:50%;width:12px;height:12px;background:var(--surface);transform:translateY(-50%) rotate(45deg);box-shadow:-1px 1px 0 var(--sep)}
 .bub.show{opacity:1;transform:none}
+.bub q{display:block;margin-top:4px;font-style:italic;font-weight:700;quotes:"«" "»"}
+.bub .compte{display:block;margin-top:4px;min-height:1.3em;color:var(--accent)}
 /* pensant */
 .ai.think .pup{animation:aiLook 1.2s ease-in-out infinite}
 @keyframes aiLook{0%,100%{transform:translateX(-2.5px)}50%{transform:translateX(2.5px)}}
@@ -644,6 +646,7 @@ footer a{color:var(--accent);text-decoration:none}
 <script src="edicions.js"></script>
 <script src="preguntes.js"></script>
 <script src="arribades.js"></script>
+<script src="inicis.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

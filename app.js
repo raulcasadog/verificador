@@ -153,12 +153,33 @@ function pinta(){
 /* Quan fa una estona que ningú no toca la web, l'Ai ho diu un sol cop i ho deixa dit fins a la cerca següent.
    No ho diu mai damunt d'una resposta («Ja el tens» / «No el tens»), ni amb una finestra oberta, ni mentre treballa. */
 var ESTONA=2*60*1000, ENYOR='Aquests llibres no et donen escalfor quan arriba la nit😘', ultim=Date.now(), dit=false, enT;
+function destorba(){return document.hidden||$('app').hidden||tickling||lastMood[0]==='think'||$('resp').classList.contains('gran')||!!document.querySelector('dialog[open]')}
 function enyora(){
-  if(dit||document.hidden||Date.now()-ultim<ESTONA)return;
-  if($('app').hidden||tickling||lastMood[0]==='think'||$('resp').classList.contains('gran')||document.querySelector('dialog[open]'))return;
+  if(dit||Date.now()-ultim<ESTONA||destorba())return;
   dit=true;aiEl.className='ai wink';bub.textContent=ENYOR;bub.classList.add('show');
+  seguent();
 }
-function activa(){ultim=Date.now();dit=false;clearTimeout(enT);enT=setTimeout(enyora,ESTONA+50)}
+function activa(){ultim=Date.now();dit=false;voltes=0;clearTimeout(enT);enT=setTimeout(enyora,ESTONA+50)}
+/* El joc dels inicis (inicis.js). Després de la frase, l'Ai juga sola: diu com comença un llibre, compta 3, 2, 1 i diu quin és.
+   Fa VOLTES llibres i calla fins que algú torna a tocar la web. Tocar la pantalla, escriure o fer rodar la pàgina atura la pregunta. */
+var PAUSA=25*1000, VOLTES=6, voltes=0, jocT, jugant=false, sac=[];
+function seguent(){if(!dit)return;clearTimeout(enT);if(voltes<VOLTES)enT=setTimeout(juga,PAUSA)}
+function atura(){if(jugant){clearTimeout(jocT);jugant=false;pinta()}}
+function pas(ms,f){jocT=setTimeout(function(){if(destorba())atura();else f()},ms)}
+function juga(){
+  if(destorba()||!INICIS.length)return;
+  if(!sac.length){sac=INICIS.slice();for(var i=sac.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=sac[i];sac[i]=sac[j];sac[j]=t}}
+  var l=sac.pop();
+  jugant=true;voltes++;
+  aiEl.className='ai think';bub.innerHTML='Saps quin llibre soc si et dic… <q>'+esc(l[0])+'</q><span class="compte"></span>';bub.classList.add('show');
+  var c=bub.querySelector('.compte');
+  pas(3500+l[0].length*60,function(){c.textContent='3…';
+    pas(1000,function(){c.textContent='3… 2…';
+      pas(1000,function(){c.textContent='3… 2… 1…';
+        pas(1000,function(){jugant=false;aiEl.className='ai tickle';bub.textContent='Soc '+l[1]+'! '+l[2];seguent()})})})});
+}
+['pointerdown','keydown','input','wheel'].forEach(function(t){document.addEventListener(t,atura,{capture:true,passive:true})});
+document.addEventListener('visibilitychange',function(){if(document.hidden){atura();if(dit)clearTimeout(enT)}else seguent()});
 ['pointerdown','pointermove','keydown','input','wheel','scroll'].forEach(function(t){document.addEventListener(t,activa,{capture:true,passive:true})});
 document.addEventListener('visibilitychange',enyora); /* si el mòbil estava bloquejat, ho diu en tornar */
 activa();
