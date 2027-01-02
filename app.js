@@ -181,13 +181,25 @@ function camina(dreta){
   posa(min+Math.random()*(max-min)-l.left,dalt+Math.random()*(baix-dalt)-l.top);
 }
 function parla(html){bub.removeAttribute('aria-live');bub.classList.remove('angry');bub.innerHTML=html;bub.classList.add('show')}
+/* Files del full amb aquest llibre: han de coincidir el cognom i el títol, en qualsevol de les llengües apuntades */
+function alFull(l){
+  var k=l[4].split(':'), noms=k[0].split(',').map(norm), tit=k[1].split('/').map(norm);
+  function te(s,x){return (' '+norm(s)+' ').indexOf(' '+x+' ')>=0}
+  return books.filter(function(b){return noms.some(function(x){return te(b.a,x)})&&tit.some(function(x){return te(b.t,x)})});
+}
+function siElTens(l){
+  if(!books.length)return '';
+  var f=alFull(l);if(!f.length)return '<span class="motiu">No l’he trobat al teu full.</span>';
+  var t=String(f[0].t);if(t.length>60)t=t.slice(0,57).trim()+'…';
+  return '<span class="motiu"><b>Ja el tens!</b> «'+esc(t)+'», a '+esc(f[0].s)+(f.length>1?', i '+(f.length-1)+' més':'')+'.</span>';
+}
 function recomana(){
   var l=treu(sacRec), quiet=document.body.classList.contains('dins')||matchMedia('(prefers-reduced-motion:reduce)').matches;
   clearTimeout(aiT);clearTimeout(tapT);clearTimeout(passT);clearTimeout(tornT);
   tickling=true;placed=false;taps=1;dodges=0;tapT=setTimeout(function(){taps=0},1500);buzz(15);
   function diuLo(){
-    aiEl.className='ai tickle';parla('Et recomano '+esc(l[1])+'! '+l[2]+'<span class="motiu">'+esc(l[3])+'</span>');
-    aiT=setTimeout(function(){tickling=false;if(!quiet)goHome();pinta()},5000+(l[1].length+l[3].length)*50);
+    aiEl.className='ai tickle';parla('Et recomano '+esc(l[1])+'! '+l[2]+'<span class="motiu">'+esc(l[3])+'</span>'+siElTens(l));
+    aiT=setTimeout(function(){tickling=false;if(!quiet)goHome();pinta()},6500+(l[1].length+l[3].length)*50);
   }
   if(quiet)return diuLo();
   var dreta=Math.random()<.5;
